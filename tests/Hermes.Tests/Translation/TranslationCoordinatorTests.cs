@@ -8,8 +8,9 @@ public static class TranslationCoordinatorTests
 {
     public static void Register(TestSuite suite)
     {
-        suite.Add("translation coordinator ignores passive mouse drags without ctrl", IgnoresPassiveMouseDragsWithoutCtrl);
+        suite.Add("translation coordinator ignores passive mouse drags without alt", IgnoresPassiveMouseDragsWithoutAlt);
         suite.Add("translation coordinator retries per popup context", RetriesPerPopupContext);
+        suite.Add("translation completion cannot cancel a newer request", CompletionDoesNotCancelNewerRequest);
         suite.Add("translation coordinator applies stream updates to the current popup", AppliesStreamUpdatesToCurrentPopup);
         suite.Add("translation coordinator candidate flow does not cancel its own request token", CandidateFlowDoesNotCancelItsOwnRequestToken);
         suite.Add("translation coordinator uses short passive settle delay", UsesShortPassiveSettleDelay);
@@ -17,27 +18,38 @@ public static class TranslationCoordinatorTests
         suite.Add("translation coordinator cancels stale passive button evaluation", CancelsStalePassiveButtonEvaluation);
     }
 
-    private static void IgnoresPassiveMouseDragsWithoutCtrl()
+    private static void IgnoresPassiveMouseDragsWithoutAlt()
     {
         TestAssert.True(TranslationCoordinator.ShouldIgnorePassiveMouseGesture(
-            ctrlDownAtStart: false,
-            ctrlHeldDuringDrag: false,
-            ctrlDownAtRelease: false));
+            altDownAtStart: false,
+            altHeldDuringDrag: false,
+            altDownAtRelease: false));
         TestAssert.False(TranslationCoordinator.ShouldIgnorePassiveMouseGesture(
-            ctrlDownAtStart: true,
-            ctrlHeldDuringDrag: false,
-            ctrlDownAtRelease: false));
+            altDownAtStart: true,
+            altHeldDuringDrag: false,
+            altDownAtRelease: false));
         TestAssert.True(TranslationCoordinator.ShouldIgnorePassiveMouseGesture(
-            ctrlDownAtStart: false,
-            ctrlHeldDuringDrag: true,
-            ctrlDownAtRelease: true));
+            altDownAtStart: false,
+            altHeldDuringDrag: true,
+            altDownAtRelease: true));
     }
 
     private static void RetriesPerPopupContext()
     {
         var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Translation/TranslationCoordinator.cs"));
-        TestAssert.Contains("_popupRequestContexts.TryGetValue(args.Popup, out var context)", code);
-        TestAssert.Contains("TranslateSelectionAsync(context.Selection, context.Mode, args.Popup)", code);
+        TestAssert.Contains("_popupSelections.TryGetValue(args.Popup, out var selection)", code);
+        TestAssert.Contains("TranslateSelectionAsync(selection, args.Popup)", code);
+    }
+
+    private static void CompletionDoesNotCancelNewerRequest()
+    {
+        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Translation/TranslationCoordinator.cs"));
+        var start = code.IndexOf("using var requestCts =", StringComparison.Ordinal);
+        var end = code.IndexOf("private static async Task InvokePopupAsync", start, StringComparison.Ordinal);
+        var requestBody = code[start..end];
+        TestAssert.Contains("requestCts.Cancel();", requestBody);
+        TestAssert.Contains("ReferenceEquals(_currentRequestCts, requestCts)", requestBody);
+        TestAssert.False(requestBody.Contains("_currentRequestCts?.Cancel();", StringComparison.Ordinal));
     }
 
     private static void AppliesStreamUpdatesToCurrentPopup()
@@ -73,22 +85,10 @@ public static class TranslationCoordinatorTests
 
     private static void LoadingStateShowsActiveChannel()
     {
-        var transmartSettings = new AppSettings();
-        transmartSettings.Api.UseOpenAiForTranslation = false;
-        transmartSettings.Api.OpenAi.Model = "gpt-4.1-mini";
-
-        var transmartState = TranslationCoordinator.BuildLoadingStateTextForMode(transmartSettings, TranslationMode.Translate);
-        TestAssert.Contains("(Tencent)", transmartState);
-
-        var openAiSettings = new AppSettings();
-        openAiSettings.Api.UseOpenAiForTranslation = true;
-        openAiSettings.Api.OpenAi.Model = "gpt-4.1";
-
-        var openAiState = TranslationCoordinator.BuildLoadingStateTextForMode(openAiSettings, TranslationMode.Translate);
-        TestAssert.Contains("(gpt-4.1)", openAiState);
-
-        var explainState = TranslationCoordinator.BuildLoadingStateTextForMode(transmartSettings, TranslationMode.Explain);
-        TestAssert.Contains("(gpt-4.1-mini)", explainState);
+        var settings = new AppSettings();
+        TestAssert.Contains("火山网页翻译", TranslationCoordinator.BuildLoadingStateText(settings));
+        settings.Api.Provider = "NllbCommunity";
+        TestAssert.Contains("NLLB 社区翻译", TranslationCoordinator.BuildLoadingStateText(settings));
     }
 
     private static void CancelsStalePassiveButtonEvaluation()

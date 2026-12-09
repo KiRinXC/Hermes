@@ -10,22 +10,18 @@ Hermes 是一个 Windows 全局 AI 划词翻译助手。选中英文内容后，
 
 - 经常在浏览器、PDF、VS Code、Notion、Slack、Word 等软件里阅读英文内容的人。
 - 希望不复制、不切窗口、不打开网页翻译器，就能快速理解一段英文的人。
-- 希望默认即用腾讯交互翻译（Transmart），并按需切换到 OpenAI 的人。
+- 希望直接翻译英文、无需注册账号或申请密钥的人。
 
 ## 功能亮点
 
 - 全局快捷键翻译，默认 `Ctrl+Alt+E`。
-- 先按住 `Ctrl` 再划词会显示悬浮翻译按钮并执行翻译；鼠标和键盘松开顺序不限，普通划词不会触发。
-- 先按住 `Alt` 再划词会使用同一悬浮按钮触发术语解释（可配置“解释个性化偏好”）。
-- 翻译结果以悬浮卡片显示，支持复制、重新翻译、固定、关闭和拖动。
+- 先按住 `Alt` 再划词会显示悬浮按钮，点击即可翻译；鼠标和键盘松开顺序不限，普通划词不会触发。
+- 翻译完成后，可在浮窗顶部切换译文和完整原文，支持复制、重新翻译、固定、关闭和拖动。
 - 翻译卡片和设置窗口支持从边缘/四角调整大小并自动记忆；悬浮按钮图标大小和浮窗字号都可在外观页通过五点横向控件选择，图标预览会随浅色/深色主题切换且保持透明背景。
-- 默认使用腾讯 Transmart 翻译；可切换 OpenAI / OpenAI-compatible。
-- OpenAI 模式支持 Responses API 流式输出，译文会边生成边显示。
-- 支持 OpenAI-compatible Base URL 和自定义模型名。
-- API Key 使用 Windows DPAPI 加密保存在本机。
+- 内置免密钥网页翻译。设置页可以用公开短句测试本机连通性，并直接查看中文结果。
 - 支持浅色、深色和跟随系统主题。
 - 默认不保存翻译历史，隐私优先。
-- 设置最右侧提供“应用”中心；首个内置应用 `Codex 认证管理` 可通过官方浏览器流程初始化 ChatGPT 登录、保存 ChatGPT / API 两套完整认证档案，一键切换认证并对齐本地 Codex 会话索引。
+- 设置左侧导航提供“应用”中心；首个内置应用 `Codex 认证管理` 可通过官方浏览器流程初始化 ChatGPT 登录、保存 ChatGPT / API 两套完整认证档案，一键切换认证并对齐本地 Codex 会话索引。
 - 正式发行版会像微信一样在后台检查 GitHub Releases；发现新版本后只提醒，不自动下载或重启。“设置 → 常规 → 软件更新”右侧可手动检查：最新版就地显示结果，发现新版时按钮变为“更新”；点击后 Hermes 自动退出、完成更新并重新打开。
 
 ## 下载和运行
@@ -50,10 +46,9 @@ artifacts\publish\Hermes.Windows\manual-test\win-x64-self-contained\
 
 1. 启动 Hermes。
 2. 在系统托盘中打开 Hermes 设置。
-3. 默认 Provider 为 Transmart，可直接使用；如需 OpenAI 再填写 API Key / Base URL / Model。
+3. 打开“设置 → 翻译”，点击“保存并测试”。Hermes 会发送固定英文 The train arrives at noon. 并显示实际译文。
 4. 选中一段英文文本，按 `Ctrl+Alt+E` 翻译。
-5. 或先按住 `Ctrl`，再划选英文文本，松开鼠标/键盘后点击出现的悬浮翻译图标。
-6. 先按住 `Alt`，再划选术语，松开鼠标/键盘后点击悬浮按钮查看解释。
+5. 或先按住 `Alt`，再划选英文文本，松开鼠标/键盘后点击出现的悬浮翻译图标。
 
 ### Codex 认证管理
 
@@ -73,19 +68,15 @@ artifacts\publish\Hermes.Windows\manual-test\win-x64-self-contained\
 
 API 档案不再固定使用 `OpenAI`。Hermes 从粘贴的 `config.toml` 根配置读取 `model_provider`，保留中转站给出的模型、地址、Provider 定义和其他内容；切换时目标配置中已有的同路径值会替换、新值会加入，目标没有声明的 MCP、插件、项目和其他本机配置保持不变。Provider 标识严格区分大小写，例如 `OpenAI` 与 `openai` 不会被视为同一个 Provider。`auth.json` 在档案中始终以当前 Windows 用户的 DPAPI 加密存储，只在打开编辑器时解密回显，并在保存、返回应用列表或关闭设置窗口后立即从编辑框清除。当前已经使用 API 认证时，右下角保存会同时更新活动 `.codex/config.toml` 与 `.codex/auth.json`、保留未被目标档案声明的 MCP 等本机配置并对齐会话 Provider；应用失败会恢复保存前状态。当前使用 ChatGPT 时则只更新 API 档案，供下次切换使用。
 
-默认 Base URL：
+### 免密钥翻译
 
-```text
-https://transmart.qq.com/api
-```
+默认使用火山网页翻译。非商业学习或研究也可选择 NLLB 社区翻译；该通道会把原文发往公开托管的模型演示，模型采用 CC BY-NC 4.0 许可，实例空闲后可能需要等待唤醒。[NLLB 服务说明](https://github.com/winstxnhdw/nllb-api#usage) · [NLLB 模型许可](https://huggingface.co/facebook/nllb-200-distilled-1.3B)
 
-默认模型：
+Hermes 不需要账号、密钥或绑定支付方式。主动翻译时，选区正文会发到设置里显示的服务地址；测试连接只发送预设的公开短句。网页通道的匿名开放状态和频率限制由服务方决定。
 
-```text
-normal
-```
+2026-12-03 使用 Hermes 的生产路由试译 `The train arrives at noon.`：火山返回“火车中午到达。”，NLLB 返回“列车在中午抵达.”。两者也通过第二句独立英文的普通翻译请求。
 
-说明：术语解释（`Alt` 划词）固定走 OpenAI 通道，请在“AI解释”区域配置 OpenAI API。
+开发者可以运行 `scripts\Test-Hermes.ps1 -LiveTranslation` 复测本机网络。测试走与托盘程序相同的服务路由，逐项核验设置页连接测试和正常翻译入口的实际返回内容。
 
 ## 使用边界
 
@@ -102,12 +93,11 @@ Windows 上不同应用暴露选区的方式并不一致，所以 Hermes 采用�
 ## 隐私说明
 
 - 只有用户主动按快捷键、点击悬浮按钮或选择翻译剪贴板时，Hermes 才会读取选区/剪贴板正文并发送文本；后台划词检测只记录手势和位置。
-- API Key 不写入 `settings.json`，而是使用 Windows DPAPI 加密保存。
-- Codex 的完整 config + auth 档案同样使用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\KiRinXC\Hermes\apps\codex-auth-switch-sync\`；不会随电脑同步，每台电脑需分别初始化。
+- Codex 的完整 config + auth 档案使用当前 Windows 用户的 DPAPI 加密，保存在 `%LOCALAPPDATA%\KiRinXC\Hermes\apps\codex-auth-switch-sync\`；不会随电脑同步，每台电脑需分别初始化。
 - 用户数据与程序安装目录彼此独立；正常卸载默认保留用户数据，常规页可查看两个实际路径或删除全部用户数据。
 - 翻译历史默认关闭。
 - 日志默认不记录完整原文和译文，也会脱敏 API Key 形态的内容。
-- 可在设置中维护排除应用和敏感应用列表。
+- 可在设置中维护排除应用和敏感应用列表；剪贴板翻译同样检查当前应用与密码控件，敏感性检测异常或检查期间切换窗口时会停止读取。
 
 ## 从源码构建
 
@@ -130,19 +120,19 @@ powershell -ExecutionPolicy Bypass -File scripts\Publish-Hermes.ps1
 生成包含自动更新元数据的 GitHub Release：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\Package-HermesRelease.ps1 -Version 0.4.1
+powershell -ExecutionPolicy Bypass -File scripts\Package-HermesRelease.ps1 -Version 0.4.2
 ```
 
 输出位置：
 
 ```text
-artifacts\release\v0.4.1\
+artifacts\release\v0.4.2\
 ```
 
 其中包含：
 
 - `Hermes-win-Setup.exe`
-- `Hermes-0.4.1-full.nupkg`
+- `Hermes-0.4.2-full.nupkg`
 - `releases.win.json`
 - `checksums.txt`
 
@@ -151,10 +141,10 @@ artifacts\release\v0.4.1\
 ## GitHub Release 流程
 
 1. 运行测试：`scripts\Test-Hermes.ps1`
-2. 生成发行资产：`scripts\Package-HermesRelease.ps1 -Version 0.4.1`
-3. 创建 tag：`v0.4.1`
+2. 生成发行资产：`scripts\Package-HermesRelease.ps1 -Version 0.4.2`
+3. 创建 tag：`v0.4.2`
 4. 在 GitHub Releases 上传该版本目录中的 Setup、full/delta nupkg、`releases.win.json` 和 `checksums.txt`
-5. 把 `docs/release-notes/v0.4.1.md` 的内容作为 Release Notes
+5. 把 `docs/release-notes/v0.4.2.md` 的内容作为 Release Notes
 
 > 目前 Hermes 还没有代码签名证书。Windows SmartScreen 可能会提示未知发布者，这是独立 Windows 应用早期发布时常见的情况。
 
@@ -164,14 +154,3 @@ artifacts\release\v0.4.1\
 - `Design.md`：项目结构、核心流程、模块职责、打包策略和变更记录。
 - `docs/release-notes/`：GitHub Release 文案草稿。
 - `docs/prompts/`：README 头图等视觉素材提示词。
-
-## Provider Notes (2026-05-29)
-
-- Translation settings now use a dual-channel layout: `AI翻译` configures Tencent Transmart, and `AI解释` keeps OpenAI configuration with a `翻译走 OpenAI` toggle.
-- Explanation mode always uses OpenAI.
-- Translation mode uses OpenAI only when `翻译走 OpenAI` is enabled; otherwise it uses Transmart.
-- Legacy single-provider settings are migrated automatically on load.
-- Legacy provider migration is only applied when `UseOpenAiForTranslation` is missing from saved settings (old schema), so manual toggle changes are not overwritten.
-- Popup loading text now exposes the active channel at runtime and keeps that channel visible during streaming or long-running states:
-  - `正在翻译 (Tencent)...` for Transmart translation.
-  - `正在翻译 (<OpenAI model>)...` for OpenAI translation.

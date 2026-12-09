@@ -41,8 +41,6 @@ public static class AppPaths
 
     public static string SettingsPath => Path.Combine(AppDataDirectory, "settings.json");
 
-    public static string SecretsPath => Path.Combine(AppDataDirectory, "secrets.dat");
-
     public static string LogPath => Path.Combine(AppDataDirectory, "app.log");
 
     public static string HistoryPath => Path.Combine(AppDataDirectory, "history.json");

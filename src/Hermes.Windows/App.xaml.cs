@@ -1,5 +1,4 @@
-﻿using System.Net.Http;
-using System.Windows;
+﻿using System.Windows;
 using Hermes.Windows.Apps;
 using Hermes.Windows.Apps.CodexAuthSwitchSync;
 using Hermes.Windows.Apps.CodexAuthSwitchSync.Services;
@@ -24,7 +23,6 @@ public partial class App : System.Windows.Application
     private SingleInstanceGuard? _singleInstanceGuard;
     private AppLogger? _logger;
     private SettingsService? _settingsService;
-    private ISecretStorageService? _secretStorage;
     private StartupRegistrationService? _startupRegistrationService;
     private TrayService? _trayService;
     private HotkeyService? _hotkeyService;
@@ -94,7 +92,6 @@ public partial class App : System.Windows.Application
         await _settingsService.LoadAsync();
         AppIdentityService.EnsureRegistered(_logger);
         ThemeResourceService.Apply(_settingsService.Current.Ui.Theme);
-        _secretStorage = new DpapiSecretStorageService(_logger);
         _startupRegistrationService = new StartupRegistrationService(_logger);
         _startupRegistrationService.SetLaunchAtSignIn(_settingsService.Current.Startup.LaunchAtSignIn);
 
@@ -126,9 +123,7 @@ public partial class App : System.Windows.Application
             _settingsService);
 
         _historyService = new TranslationHistoryService(_settingsService, _logger);
-        var openAiService = new OpenAiTranslationService(new HttpClient(), _settingsService, _secretStorage, _logger);
-        var transmartService = new TransmartTranslationService(new HttpClient(), _settingsService, _logger);
-        _translationService = new ProviderRoutingTranslationService(openAiService, transmartService, _settingsService);
+        _translationService = ProviderRoutingTranslationService.Create(_settingsService);
         _overlayManager = new OverlayManager(new OverlayPositionService(), _settingsService);
         _translationCoordinator = new TranslationCoordinator(
             selectionOrchestrator,
@@ -137,7 +132,7 @@ public partial class App : System.Windows.Application
             _overlayManager,
             _historyService,
             _settingsService);
-        _translationCoordinator.SettingsRequested += (_, _) => ShowSettingsWindow();
+        _translationCoordinator.SettingsRequested += (_, _) => ShowSettingsWindow(window => window.ShowTranslationPage());
 
         _hotkeyService = new HotkeyService(_logger);
         _hotkeyService.HotkeyPressed += async (_, _) =>
@@ -178,10 +173,9 @@ public partial class App : System.Windows.Application
                         point.Y,
                         point.StartedAt,
                         point.ReleasedAt,
-                        point.Mode,
-                        point.CtrlDownAtStart,
-                        point.CtrlHeldDuringDrag,
-                        point.CtrlDownAtRelease);
+                        point.AltDownAtStart,
+                        point.AltHeldDuringDrag,
+                        point.AltDownAtRelease);
                 }
             });
         };
@@ -334,7 +328,7 @@ public partial class App : System.Windows.Application
 
     private void ShowSettingsWindow()
     {
-        ShowSettingsWindow(showGeneral: false);
+        ShowSettingsWindow(null);
     }
 
     private void QueuePassiveUiClose()
@@ -354,13 +348,12 @@ public partial class App : System.Windows.Application
 
     private void ShowUpdateSettingsWindow()
     {
-        ShowSettingsWindow(showGeneral: true);
+        ShowSettingsWindow(window => window.ShowGeneralPage());
     }
 
-    private void ShowSettingsWindow(bool showGeneral)
+    private void ShowSettingsWindow(Action<SettingsWindow>? selectPage)
     {
         if (_settingsService is null
-            || _secretStorage is null
             || _translationService is null
             || _startupRegistrationService is null
             || _historyService is null
@@ -376,7 +369,6 @@ public partial class App : System.Windows.Application
         {
             _settingsWindow = new SettingsWindow(
                 _settingsService,
-                _secretStorage,
                 _translationService,
                 _startupRegistrationService,
                 _historyService,
@@ -387,10 +379,7 @@ public partial class App : System.Windows.Application
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
 
-        if (showGeneral)
-        {
-            _settingsWindow.ShowGeneralPage();
-        }
+        selectPage?.Invoke(_settingsWindow);
 
         BringSettingsWindowToFront();
     }

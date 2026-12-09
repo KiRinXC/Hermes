@@ -30,7 +30,6 @@ public sealed class SettingsService
         if (!File.Exists(AppPaths.SettingsPath))
         {
             Current = new AppSettings();
-            SettingsCompatibility.Normalize(Current, migrateLegacyProviderConfiguration: false);
             await SaveAsync(Current, cancellationToken);
             return Current;
         }
@@ -38,16 +37,12 @@ public sealed class SettingsService
         try
         {
             var json = await File.ReadAllTextAsync(AppPaths.SettingsPath, cancellationToken);
-            var shouldApplyLegacyProviderMigration = ShouldApplyLegacyProviderMigration(json);
-            Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)
-                ?? new AppSettings();
-            SettingsCompatibility.Normalize(Current, shouldApplyLegacyProviderMigration);
+            Current = DeserializeSettings(json);
         }
         catch (Exception ex)
         {
             _logger.Warning($"Settings file could not be loaded; defaults will be used. {ex.Message}");
             Current = new AppSettings();
-            SettingsCompatibility.Normalize(Current, migrateLegacyProviderConfiguration: false);
         }
 
         return Current;
@@ -56,54 +51,33 @@ public sealed class SettingsService
     public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
         AppPaths.EnsureCreated();
-        SettingsCompatibility.Normalize(settings, migrateLegacyProviderConfiguration: false);
+        Normalize(settings);
         await using var stream = File.Create(AppPaths.SettingsPath);
         await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
         Current = settings;
         SettingsChanged?.Invoke(this, Current);
     }
 
-    private static bool ShouldApplyLegacyProviderMigration(string json)
+    internal static AppSettings DeserializeSettings(string json)
     {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return true;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return true;
-            }
-
-            if (!TryGetPropertyIgnoreCase(document.RootElement, "Api", out var apiNode)
-                || apiNode.ValueKind != JsonValueKind.Object)
-            {
-                return true;
-            }
-
-            return !TryGetPropertyIgnoreCase(apiNode, "UseOpenAiForTranslation", out _);
-        }
-        catch (JsonException)
-        {
-            return true;
-        }
+        var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)
+            ?? throw new JsonException("Empty settings.");
+        Normalize(settings);
+        return settings;
     }
 
-    private static bool TryGetPropertyIgnoreCase(JsonElement element, string propertyName, out JsonElement value)
+    private static void Normalize(AppSettings settings)
     {
-        foreach (var property in element.EnumerateObject())
+        settings.Api ??= new ApiSettings();
+        settings.Api.Provider = string.Equals(settings.Api.Provider?.Trim(), "NllbCommunity", StringComparison.OrdinalIgnoreCase)
+            ? "NllbCommunity"
+            : ApiSettings.DefaultProvider;
+        settings.Translation ??= new TranslationSettings();
+        settings.Ui ??= new UiSettings();
+        if (settings.Ui.WindowSizeVersion == 0)
         {
-            if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
-            {
-                value = property.Value;
-                return true;
-            }
+            settings.Ui.SettingsWindowHeight = Math.Min(settings.Ui.SettingsWindowHeight, UiSettings.DefaultSettingsWindowHeight);
+            settings.Ui.WindowSizeVersion = 1;
         }
-
-        value = default;
-        return false;
     }
 }

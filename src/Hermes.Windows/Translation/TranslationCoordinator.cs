@@ -1,5 +1,4 @@
 ﻿using Hermes.Windows.History;
-using Hermes.Windows.Infrastructure;
 using Hermes.Windows.Overlay;
 using Hermes.Windows.Selection;
 using Hermes.Windows.Settings;
@@ -18,7 +17,7 @@ public sealed class TranslationCoordinator
     private readonly OverlayManager _overlayManager;
     private readonly TranslationHistoryService _historyService;
     private readonly SettingsService _settingsService;
-    private readonly Dictionary<TranslationPopupWindow, PopupRequestContext> _popupRequestContexts = [];
+    private readonly Dictionary<TranslationPopupWindow, SelectionResult> _popupSelections = [];
     private CancellationTokenSource? _currentRequestCts;
     private CancellationTokenSource? _passiveButtonCts;
     private TranslationPopupWindow? _currentPopup;
@@ -41,20 +40,20 @@ public sealed class TranslationCoordinator
         _overlayManager.FloatingButtonTranslateRequested += async (_, candidate) => await TranslateCandidateAsync(candidate);
         _overlayManager.PopupRetryRequested += async (_, args) =>
         {
-            if (_popupRequestContexts.TryGetValue(args.Popup, out var context))
+            if (_popupSelections.TryGetValue(args.Popup, out var selection))
             {
-                await TranslateSelectionAsync(context.Selection, context.Mode, args.Popup);
+                await TranslateSelectionAsync(selection, args.Popup);
             }
         };
         _overlayManager.PopupClosedByUser += (_, args) =>
         {
-            _popupRequestContexts.Remove(args.Popup);
+            _popupSelections.Remove(args.Popup);
             if (ReferenceEquals(_currentPopup, args.Popup))
             {
                 _currentRequestCts?.Cancel();
             }
         };
-        _overlayManager.PopupClosed += (_, args) => _popupRequestContexts.Remove(args.Popup);
+        _overlayManager.PopupClosed += (_, args) => _popupSelections.Remove(args.Popup);
     }
 
     public event EventHandler? SettingsRequested
@@ -74,7 +73,7 @@ public sealed class TranslationCoordinator
             return;
         }
 
-        await TranslateSelectionAsync(selection, validation, TranslationMode.Translate, cancellationToken);
+        await TranslateSelectionAsync(selection, validation, cancellationToken);
     }
 
     public async Task TranslateClipboardAsync(CancellationToken cancellationToken = default)
@@ -86,7 +85,7 @@ public sealed class TranslationCoordinator
             return;
         }
 
-        await TranslateSelectionAsync(selection, validation, TranslationMode.Translate, cancellationToken);
+        await TranslateSelectionAsync(selection, validation, cancellationToken);
     }
 
     public async Task TryShowFloatingButtonAsync(
@@ -96,13 +95,12 @@ public sealed class TranslationCoordinator
         int releaseY,
         DateTimeOffset startedAt,
         DateTimeOffset releasedAt,
-        TranslationMode mode,
-        bool ctrlDownAtStart,
-        bool ctrlHeldDuringDrag,
-        bool ctrlDownAtRelease,
+        bool altDownAtStart,
+        bool altHeldDuringDrag,
+        bool altDownAtRelease,
         CancellationToken cancellationToken = default)
     {
-        if (ShouldIgnorePassiveMouseGesture(ctrlDownAtStart, ctrlHeldDuringDrag, ctrlDownAtRelease))
+        if (ShouldIgnorePassiveMouseGesture(altDownAtStart, altHeldDuringDrag, altDownAtRelease))
         {
             return;
         }
@@ -121,10 +119,9 @@ public sealed class TranslationCoordinator
                 releaseY,
                 startedAt,
                 releasedAt,
-                mode,
-                ctrlDownAtStart,
-                ctrlHeldDuringDrag,
-                ctrlDownAtRelease);
+                altDownAtStart,
+                altHeldDuringDrag,
+                altDownAtRelease);
 
             if (!ReferenceEquals(_passiveButtonCts, passiveButtonCts) || passiveButtonToken.IsCancellationRequested)
             {
@@ -170,9 +167,9 @@ public sealed class TranslationCoordinator
         _overlayManager.CloseAll();
     }
 
-    internal static bool ShouldIgnorePassiveMouseGesture(bool ctrlDownAtStart, bool ctrlHeldDuringDrag, bool ctrlDownAtRelease)
+    internal static bool ShouldIgnorePassiveMouseGesture(bool altDownAtStart, bool altHeldDuringDrag, bool altDownAtRelease)
     {
-        return !ctrlDownAtStart;
+        return !altDownAtStart;
     }
 
     private void CancelPendingPassiveButton()
@@ -183,20 +180,19 @@ public sealed class TranslationCoordinator
 
     private Task TranslateSelectionAsync(
         SelectionResult selection,
-        TranslationMode mode,
         TranslationPopupWindow? popup = null,
         CancellationToken cancellationToken = default)
     {
         var validation = SelectionTextValidator.Validate(selection.Text, _settingsService.Current);
-        return TranslateSelectionAsync(selection, validation, mode, cancellationToken, popup);
+        return TranslateSelectionAsync(selection, validation, cancellationToken, popup);
     }
 
     private async Task TranslateCandidateAsync(SelectionCandidate candidate, CancellationToken cancellationToken = default)
     {
         _currentRequestCts?.Cancel();
         _overlayManager.CloseFloatingButton();
-        var loadingStateText = BuildLoadingStateTextForMode(_settingsService.Current, candidate.Mode);
-        var loadingBodyText = candidate.Mode == TranslationMode.Explain ? "\u6B63\u5728\u89E3\u91CA" : "\u6B63\u5728\u7FFB\u8BD1";
+        var loadingStateText = BuildLoadingStateText(_settingsService.Current);
+        const string loadingBodyText = "正在翻译";
         var popup = _overlayManager.ShowCandidateLoadingPopup(candidate, loadingStateText, loadingBodyText);
         await popup.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, cancellationToken);
 
@@ -209,13 +205,12 @@ public sealed class TranslationCoordinator
             return;
         }
 
-        await TranslateSelectionAsync(selection, validation, candidate.Mode, cancellationToken, popup);
+        await TranslateSelectionAsync(selection, validation, cancellationToken, popup);
     }
 
     private async Task TranslateSelectionAsync(
         SelectionResult selection,
         SelectionValidationResult validation,
-        TranslationMode mode = TranslationMode.Translate,
         CancellationToken cancellationToken = default,
         TranslationPopupWindow? existingPopup = null)
     {
@@ -225,121 +220,126 @@ public sealed class TranslationCoordinator
         }
 
         _currentRequestCts?.Cancel();
-        _currentRequestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var requestToken = _currentRequestCts.Token;
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _currentRequestCts = requestCts;
+        var requestToken = requestCts.Token;
 
-        var loadingStateText = BuildLoadingStateTextForMode(_settingsService.Current, mode);
-        var loadingBodyText = mode == TranslationMode.Explain ? "\u6B63\u5728\u89E3\u91CA" : "\u6B63\u5728\u7FFB\u8BD1";
-        var popup = existingPopup ?? _overlayManager.ShowPopup(selection, loadingStateText, loadingBodyText);
-        _currentPopup = popup;
-        _popupRequestContexts[popup] = new PopupRequestContext(selection, mode);
-        if (existingPopup is not null)
+        try
         {
-            popup.SetSourcePreview(Redactor.SummarizeText(selection.Text, 320));
-            popup.SetLoading(loadingStateText, loadingBodyText);
-        }
-
-        if (validation.IsSoftLimitExceeded)
-        {
-            popup.SetError("文本较长，可能需要更久。正在继续翻译...", showSettings: false);
-        }
-
-        _ = Task.Delay(TimeSpan.FromSeconds(8), requestToken)
-            .ContinueWith(task =>
+            var loadingStateText = BuildLoadingStateText(_settingsService.Current);
+            var loadingBodyText = validation.IsSoftLimitExceeded ? "文本较长，翻译可能需要更久…" : "正在翻译";
+            var popup = existingPopup ?? _overlayManager.ShowPopup(selection, loadingStateText, loadingBodyText);
+            _currentPopup = popup;
+            _popupSelections[popup] = selection;
+            if (existingPopup is not null)
             {
-                if (!task.IsCanceled)
-                {
-                    popup.Dispatcher.Invoke(popup.SetLongRunning);
-                }
-            }, TaskScheduler.Default);
+                popup.SetSourcePreview(selection.Text);
+                popup.SetLoading(loadingStateText, loadingBodyText);
+            }
 
-        var request = new TranslationRequest(
-            selection.Text,
-            _settingsService.Current.Translation.Style,
-            _settingsService.Current.Translation.TargetLanguage,
-            _settingsService.Current.Translation.PreserveFormatting,
-            _settingsService.Current.Translation.SystemPrompt,
-            mode,
-            _settingsService.Current.Translation.ExplanationPreference);
 
-        var pendingStreamDelta = new StringBuilder();
-        var lastStreamFlush = DateTimeOffset.MinValue;
-        var streamFlushInterval = TimeSpan.FromMilliseconds(40);
-        var result = await _translationService.TranslateStreamAsync(
-            request,
-            async (streamEvent, token) =>
-            {
-                if (token.IsCancellationRequested)
+            _ = Task.Delay(TimeSpan.FromSeconds(8), requestToken)
+                .ContinueWith(task =>
                 {
-                    return;
-                }
-
-                switch (streamEvent.Kind)
-                {
-                    case TranslationStreamEventKind.Delta when streamEvent.DeltaText is not null:
-                        pendingStreamDelta.Append(streamEvent.DeltaText);
-                        var now = DateTimeOffset.UtcNow;
-                        if (now - lastStreamFlush < streamFlushInterval)
+                    if (!task.IsCanceled)
+                    {
+                        popup.Dispatcher.Invoke(() =>
                         {
-                            return;
-                        }
-
-                        var deltaText = pendingStreamDelta.ToString();
-                        pendingStreamDelta.Clear();
-                        lastStreamFlush = now;
-                        await InvokePopupAsync(popup, token, () => popup.AppendTranslationDelta(deltaText));
-                        break;
-                    case TranslationStreamEventKind.Completed when streamEvent.CurrentText is not null:
-                        var finalDelta = pendingStreamDelta.ToString();
-                        pendingStreamDelta.Clear();
-                        await InvokePopupAsync(
-                            popup,
-                            token,
-                            () =>
+                            if (!requestToken.IsCancellationRequested)
                             {
-                                if (!string.IsNullOrEmpty(finalDelta))
+                                popup.SetLongRunning();
+                            }
+                        });
+                    }
+                }, TaskScheduler.Default);
+
+            var request = new TranslationRequest(selection.Text);
+            var provider = _settingsService.Current.Api.Provider;
+
+            var pendingStreamDelta = new StringBuilder();
+            var lastStreamFlush = DateTimeOffset.MinValue;
+            var streamFlushInterval = TimeSpan.FromMilliseconds(40);
+            var result = await _translationService.TranslateStreamAsync(
+                request,
+                async (streamEvent, token) =>
+                {
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    switch (streamEvent.Kind)
+                    {
+                        case TranslationStreamEventKind.Delta when streamEvent.DeltaText is not null:
+                            pendingStreamDelta.Append(streamEvent.DeltaText);
+                            var now = DateTimeOffset.UtcNow;
+                            if (now - lastStreamFlush < streamFlushInterval)
+                            {
+                                return;
+                            }
+
+                            var deltaText = pendingStreamDelta.ToString();
+                            pendingStreamDelta.Clear();
+                            lastStreamFlush = now;
+                            await InvokePopupAsync(popup, token, () => popup.AppendTranslationDelta(deltaText));
+                            break;
+                        case TranslationStreamEventKind.Completed when streamEvent.CurrentText is not null:
+                            var finalDelta = pendingStreamDelta.ToString();
+                            pendingStreamDelta.Clear();
+                            await InvokePopupAsync(
+                                popup,
+                                token,
+                                () =>
                                 {
-                                    popup.AppendTranslationDelta(finalDelta);
-                                }
+                                    if (!string.IsNullOrEmpty(finalDelta))
+                                    {
+                                        popup.AppendTranslationDelta(finalDelta);
+                                    }
 
-                                popup.CompleteStreamingTranslation(streamEvent.CurrentText);
-                            });
-                        break;
-                    case TranslationStreamEventKind.Failed when streamEvent.Result is not null:
-                        pendingStreamDelta.Clear();
-                        await InvokePopupAsync(
-                            popup,
-                            token,
-                            () =>
-                            {
-                                popup.SetError(
-                                    streamEvent.Result.UserMessage ?? "翻译失败，请稍后重试。",
-                                    streamEvent.Result.ErrorKind is TranslationErrorKind.MissingApiKey or TranslationErrorKind.Authentication);
-                            });
-                        break;
-                }
-            },
-            requestToken);
+                                    popup.CompleteStreamingTranslation(streamEvent.CurrentText);
+                                });
+                            break;
+                        case TranslationStreamEventKind.Failed when streamEvent.Result is not null:
+                            pendingStreamDelta.Clear();
+                            await InvokePopupAsync(
+                                popup,
+                                token,
+                                () =>
+                                {
+                                    popup.SetError(
+                                        streamEvent.Result.UserMessage ?? "翻译失败，请稍后重试。",
+                                        showSettings: true);
+                                });
+                            break;
+                    }
+                },
+                requestToken);
 
-        if (result.Success && result.TranslatedText is not null)
-        {
-            popup.CompleteStreamingTranslation(result.TranslatedText);
-            await _historyService.SaveAsync(selection.Text, result.TranslatedText, mode, requestToken);
+            requestToken.ThrowIfCancellationRequested();
+            if (result.Success && result.TranslatedText is not null)
+            {
+                popup.CompleteStreamingTranslation(result.TranslatedText);
+                await _historyService.SaveAsync(selection.Text, result.TranslatedText, provider, requestToken);
+            }
+            else if (result.ErrorKind != TranslationErrorKind.Cancelled)
+            {
+                popup.SetError(
+                    result.UserMessage ?? "翻译失败，请稍后重试。",
+                    showSettings: true);
+            }
         }
-        else if (result.ErrorKind != TranslationErrorKind.Cancelled)
+        catch (OperationCanceledException) when (requestToken.IsCancellationRequested)
         {
-            popup.SetError(
-                result.UserMessage ?? "翻译失败，请稍后重试。",
-                result.ErrorKind is TranslationErrorKind.MissingApiKey or TranslationErrorKind.Authentication);
         }
-
-        if (ReferenceEquals(_currentPopup, popup))
+        finally
         {
-            _currentPopup = null;
+            requestCts.Cancel();
+            if (ReferenceEquals(_currentRequestCts, requestCts))
+            {
+                _currentPopup = null;
+                _currentRequestCts = null;
+            }
         }
-
-        _currentRequestCts?.Cancel();
-        _currentRequestCts = null;
     }
 
     private static async Task InvokePopupAsync(TranslationPopupWindow popup, CancellationToken token, Action update)
@@ -356,32 +356,9 @@ public sealed class TranslationCoordinator
             token);
     }
 
-    internal static string BuildLoadingStateTextForMode(AppSettings settings, TranslationMode mode)
+    internal static string BuildLoadingStateText(AppSettings settings)
     {
-        var actionText = mode == TranslationMode.Explain ? "\u6B63\u5728\u89E3\u91CA" : "\u6B63\u5728\u7FFB\u8BD1";
-        var channel = ResolveLoadingChannelForMode(settings, mode);
-        return $"{actionText} ({channel})...";
+        var channel = settings.Api.Provider == "NllbCommunity" ? "NLLB 社区翻译" : "火山网页翻译";
+        return $"正在翻译 ({channel})...";
     }
-
-    internal static string ResolveLoadingChannelForMode(AppSettings settings, TranslationMode mode)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        if (mode == TranslationMode.Explain || settings.Api.UseOpenAiForTranslation)
-        {
-            return ResolveOpenAiModel(settings);
-        }
-
-        return "Tencent";
-    }
-
-    private static string ResolveOpenAiModel(AppSettings settings)
-    {
-        var configuredModel = settings.Api.OpenAi.Model?.Trim();
-        return string.IsNullOrWhiteSpace(configuredModel)
-            ? OpenAiTranslationService.DefaultModel
-            : configuredModel;
-    }
-
-    private sealed record PopupRequestContext(SelectionResult Selection, TranslationMode Mode);
 }

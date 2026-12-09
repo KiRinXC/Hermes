@@ -12,6 +12,13 @@ using Hermes.Tests.Tray;
 using Hermes.Tests.UI;
 
 var suite = new TestSuite();
+if (args.Contains("--live-translation", StringComparer.Ordinal))
+{
+    LiveTranslationTests.Register(suite);
+    suite.Run();
+    return;
+}
+
 CodexAuthSwitchSyncTests.Register(suite);
 SettingsTests.Register(suite);
 RedactorTests.Register(suite);
@@ -19,8 +26,8 @@ UserDataMigrationTests.Register(suite);
 SelectionTextValidatorTests.Register(suite);
 SelectionCandidateServiceTests.Register(suite);
 SelectionReadResponsivenessTests.Register(suite);
-OpenAiTranslationServiceTests.Register(suite);
-TransmartTranslationServiceTests.Register(suite);
+NllbCommunityTranslationServiceTests.Register(suite);
+VolcengineWebTranslationServiceTests.Register(suite);
 ProviderRoutingTranslationServiceTests.Register(suite);
 OverlayExperienceTests.Register(suite);
 PopupMarkdownRendererTests.Register(suite);
@@ -33,5 +40,6 @@ SettingsWindowOptionTests.Register(suite);
 TrayServiceTests.Register(suite);
 StartupExperienceTests.Register(suite);
 TypographyTests.Register(suite);
+RoundedWindowTests.Register(suite);
 
 suite.Run();

@@ -16,11 +16,11 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Settings.BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="7"/>
-            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Padding" Value="8"/>
         </Style>
         <Style x:Key="Codex.MetricValue" TargetType="{x:Type TextBlock}">
             <Setter Property="Foreground" Value="{DynamicResource Settings.TextPrimaryBrush}"/>
-            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontSize" Value="22"/>
             <Setter Property="FontWeight" Value="Medium"/>
         </Style>
     </UserControl.Resources>
@@ -93,13 +93,7 @@
                     </StackPanel>
                 </Border>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
+                <StackPanel>
                     <Border Style="{DynamicResource Settings.GroupCard}">
                         <StackPanel>
                             <DockPanel>
@@ -137,7 +131,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Column="2" Style="{DynamicResource Settings.GroupCard}">
+                    <Border Style="{DynamicResource Settings.GroupCard}">
                         <StackPanel>
                             <DockPanel>
                                 <Border x:Name="ApiBadge" DockPanel.Dock="Right" Style="{StaticResource Codex.StatusPill}">
@@ -165,7 +159,7 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                </Grid>
+                </StackPanel>
 
                 <Border x:Name="ApiEditor"
                         Style="{DynamicResource Settings.GroupCard}"

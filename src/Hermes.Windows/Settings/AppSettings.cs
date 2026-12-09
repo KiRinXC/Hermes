@@ -1,4 +1,4 @@
-﻿namespace Hermes.Windows.Settings;
+namespace Hermes.Windows.Settings;
 
 public sealed class AppSettings
 {
@@ -17,49 +17,13 @@ public sealed class AppSettings
 
 public sealed class ApiSettings
 {
-    // Legacy fields retained for backward compatibility with existing settings.json.
-    public string Provider { get; set; } = "Transmart";
-
-    public string BaseUrl { get; set; } = Hermes.Windows.Translation.TransmartTranslationService.DefaultBaseUrl;
-
-    public string Model { get; set; } = Hermes.Windows.Translation.TransmartTranslationService.DefaultModelCategory;
-
-    public bool UseOpenAiForTranslation { get; set; }
-
-    public TransmartApiSettings Transmart { get; set; } = new();
-
-    public OpenAiApiSettings OpenAi { get; set; } = new();
-}
-
-public sealed class TransmartApiSettings
-{
-    public string BaseUrl { get; set; } = Hermes.Windows.Translation.TransmartTranslationService.DefaultBaseUrl;
-
-    public string Model { get; set; } = Hermes.Windows.Translation.TransmartTranslationService.DefaultModelCategory;
-}
-
-public sealed class OpenAiApiSettings
-{
-    public string BaseUrl { get; set; } = Hermes.Windows.Translation.OpenAiTranslationService.DefaultBaseUrl;
-
-    public string Model { get; set; } = Hermes.Windows.Translation.OpenAiTranslationService.DefaultModel;
+    public const string DefaultProvider = "VolcengineWeb";
+    public string Provider { get; set; } = DefaultProvider;
 }
 
 public sealed class TranslationSettings
 {
-    public string SourceLanguage { get; set; } = "auto";
-
-    public string TargetLanguage { get; set; } = "Simplified Chinese";
-
-    public string SystemPrompt { get; set; } = Hermes.Windows.Translation.TranslationPromptBuilder.DefaultSystemPrompt;
-
-    public string Style { get; set; } = "natural";
-
     public int MaxCharacters { get; set; } = 5000;
-
-    public bool PreserveFormatting { get; set; } = true;
-
-    public string ExplanationPreference { get; set; } = Hermes.Windows.Translation.TranslationPromptBuilder.DefaultExplanationPreference;
 }
 
 public sealed class TriggerSettings
@@ -83,6 +47,7 @@ public sealed class TriggerSettings
 
 public sealed class UiSettings
 {
+    public const double DefaultSettingsWindowHeight = 520;
     public string Theme { get; set; } = "System";
 
     public string FloatingButtonStyle { get; set; } = "DarkBorderLightFill";
@@ -99,7 +64,9 @@ public sealed class UiSettings
 
     public double SettingsWindowWidth { get; set; } = 800;
 
-    public double SettingsWindowHeight { get; set; } = 600;
+    public double SettingsWindowHeight { get; set; } = DefaultSettingsWindowHeight;
+
+    public int WindowSizeVersion { get; set; }
 
     public bool PinPopupByDefault { get; set; }
 }

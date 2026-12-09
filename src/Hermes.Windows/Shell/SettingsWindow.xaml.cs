@@ -21,12 +21,10 @@ namespace Hermes.Windows.Shell;
 
 public partial class SettingsWindow : Window, IHermesConfirmationHost
 {
-    private const string ApiKeyMask = "********";
     private const double ShellCornerRadius = 14;
     private static readonly double[] PopupFontSizeValues = [12, 14, 16, 18, 20];
 
     private readonly SettingsService _settingsService;
-    private readonly ISecretStorageService _secretStorage;
     private readonly ITranslationService _translationService;
     private readonly StartupRegistrationService _startupRegistrationService;
     private readonly TranslationHistoryService _historyService;
@@ -36,7 +34,6 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
     private readonly AppLogger _logger;
     private bool _isBusy;
     private bool _isLoadingSettings;
-    private bool _apiKeyVisible;
     private bool _isRecordingHotkey;
     private bool _isInstallingUpdate;
     private bool _isUpdateSpinnerActive;
@@ -46,7 +43,6 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
 
     public SettingsWindow(
         SettingsService settingsService,
-        ISecretStorageService secretStorage,
         ITranslationService translationService,
         StartupRegistrationService startupRegistrationService,
         TranslationHistoryService historyService,
@@ -57,7 +53,6 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
     {
         InitializeComponent();
         _settingsService = settingsService;
-        _secretStorage = secretStorage;
         _translationService = translationService;
         _startupRegistrationService = startupRegistrationService;
         _historyService = historyService;
@@ -93,6 +88,8 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
     {
         SettingsTabs.SelectedIndex = 0;
     }
+
+    public void ShowTranslationPage() => SettingsTabs.SelectedIndex = 1;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -139,7 +136,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
 
     private void InitializeOptionSources()
     {
-        StyleCombo.ItemsSource = SettingsWindowOptions.TranslationStyles;
+        ProviderList.ItemsSource = SettingsWindowOptions.Providers;
         FloatingButtonStyleCombo.ItemsSource = SettingsWindowOptions.FloatingButtonStyles;
     }
 
@@ -149,22 +146,12 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
         try
         {
             var settings = _settingsService.Current;
-            TransmartBaseUrlText.Text = settings.Api.Transmart.BaseUrl;
-            TransmartModelText.Text = settings.Api.Transmart.Model;
-            OpenAiBaseUrlText.Text = settings.Api.OpenAi.BaseUrl;
-            OpenAiModelText.Text = settings.Api.OpenAi.Model;
-            OpenAiForTranslationCheck.IsChecked = settings.Api.UseOpenAiForTranslation;
-            SetApiKeyHidden(_secretStorage.HasApiKey() ? ApiKeyMask : string.Empty);
-
-            SelectComboValue(StyleCombo, settings.Translation.Style);
+            ProviderList.SelectedValue = settings.Api.Provider;
+            if (ProviderList.SelectedItem is null)
+            {
+                ProviderList.SelectedIndex = 0;
+            }
             MaxCharsText.Text = settings.Translation.MaxCharacters.ToString();
-            PreserveFormatCheck.IsChecked = settings.Translation.PreserveFormatting;
-            PromptText.Text = string.IsNullOrWhiteSpace(settings.Translation.SystemPrompt)
-                ? TranslationPromptBuilder.DefaultSystemPrompt
-                : settings.Translation.SystemPrompt;
-            ExplanationPreferenceText.Text = string.IsNullOrWhiteSpace(settings.Translation.ExplanationPreference)
-                ? TranslationPromptBuilder.DefaultExplanationPreference
-                : settings.Translation.ExplanationPreference;
 
             AutoButtonCheck.IsChecked = settings.Triggers.AutoShowSelectionButton;
             SelectTheme(settings.Ui.Theme);
@@ -177,7 +164,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             SaveHistoryCheck.IsChecked = settings.Privacy.SaveHistory;
             SaveOriginalCheck.IsChecked = settings.Privacy.SaveOriginalText;
             StartupCheck.IsChecked = settings.Startup.LaunchAtSignIn;
-            UpdateApiHintText();
+            ResetTrialResult();
             UpdateHeaderHotkey(settings.Triggers.Hotkey);
             RefreshDiagnostics();
         }
@@ -266,34 +253,11 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             }
 
             var settings = _settingsService.Current;
-            settings.Api.Transmart.BaseUrl = TransmartBaseUrlText.Text.Trim();
-            settings.Api.Transmart.Model = TransmartModelText.Text.Trim();
-            settings.Api.OpenAi.BaseUrl = OpenAiBaseUrlText.Text.Trim();
-            settings.Api.OpenAi.Model = OpenAiModelText.Text.Trim();
-            settings.Api.UseOpenAiForTranslation = OpenAiForTranslationCheck.IsChecked == true;
-
-            // Keep legacy flat fields in sync for backward compatibility.
-            if (settings.Api.UseOpenAiForTranslation)
+            if (ProviderList.SelectedItem is TranslationProviderOption provider)
             {
-                settings.Api.Provider = "OpenAI";
-                settings.Api.BaseUrl = settings.Api.OpenAi.BaseUrl;
-                settings.Api.Model = settings.Api.OpenAi.Model;
-            }
-            else
-            {
-                settings.Api.Provider = "Transmart";
-                settings.Api.BaseUrl = settings.Api.Transmart.BaseUrl;
-                settings.Api.Model = settings.Api.Transmart.Model;
+                settings.Api.Provider = provider.Value;
             }
 
-            settings.Translation.Style = GetComboValue(StyleCombo);
-            settings.Translation.PreserveFormatting = PreserveFormatCheck.IsChecked == true;
-            settings.Translation.SystemPrompt = string.IsNullOrWhiteSpace(PromptText.Text)
-                ? TranslationPromptBuilder.DefaultSystemPrompt
-                : PromptText.Text.Trim();
-            settings.Translation.ExplanationPreference = string.IsNullOrWhiteSpace(ExplanationPreferenceText.Text)
-                ? TranslationPromptBuilder.DefaultExplanationPreference
-                : ExplanationPreferenceText.Text.Trim();
             if (int.TryParse(MaxCharsText.Text, out var maxChars))
             {
                 settings.Translation.MaxCharacters = Math.Clamp(maxChars, 100, 50000);
@@ -317,13 +281,6 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             settings.Privacy.SaveOriginalText = SaveOriginalCheck.IsChecked == true;
             settings.Startup.LaunchAtSignIn = StartupCheck.IsChecked == true;
 
-            var apiKeyInput = GetApiKeyInput();
-            if (!string.IsNullOrWhiteSpace(apiKeyInput) && apiKeyInput != ApiKeyMask)
-            {
-                await _secretStorage.SaveApiKeyAsync(apiKeyInput);
-                SetApiKeyHidden(ApiKeyMask);
-            }
-
             await _settingsService.SaveAsync(settings);
             ThemeResourceService.Apply(settings.Ui.Theme);
             ApplyWindowChromeTheme();
@@ -342,27 +299,38 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
 
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
     {
-        SetBusy(true, "正在测试连接...");
-        SetTestButtonState(TestButtonState.Testing);
+        if (ProviderList.SelectedItem is not TranslationProviderOption provider)
+        {
+            return;
+        }
+
+        SetBusy(true);
+        SetTestButtonBusy(true);
+        TrialResultText.Text = $"正在使用{provider.Label}试译…";
         try
         {
-            if (!await SaveSettingsAsync())
-            {
-                return;
-            }
-
+            var settings = _settingsService.Current;
+            settings.Api.Provider = provider.Value;
+            await _settingsService.SaveAsync(settings);
             var result = await _translationService.TestConnectionAsync();
-            StatusText.Text = result.Success ? "连接测试成功。" : result.UserMessage ?? "连接测试失败。";
-            if (result.Success)
+            if (result.Success && !string.IsNullOrWhiteSpace(result.TranslatedText))
             {
-                SetTestButtonState(TestButtonState.Success);
-                await Task.Delay(1500);
+                TrialResultText.Text = $"原文：{TranslationRequest.ConnectionTestText}\n译文：{result.TranslatedText}";
             }
+            else
+            {
+                TrialResultText.Text = result.UserMessage ?? "服务未返回译文。";
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Translation service test failed.", ex);
+            TrialResultText.Text = "保存或试译失败，请重试。";
         }
         finally
         {
+            SetTestButtonBusy(false);
             SetBusy(false);
-            SetTestButtonState(TestButtonState.Idle);
         }
     }
 
@@ -395,7 +363,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
     {
         var confirmed = await ConfirmDestructiveAsync(
             "删除全部用户数据？",
-            "设置、API Key、翻译历史和 Codex 认证档案都会被永久删除，Hermes 随后会退出。程序文件不会被删除。",
+            "设置、翻译历史和 Codex 认证档案都会被永久删除，Hermes 随后会退出。程序文件不会被删除。",
             "删除并退出");
         if (!confirmed)
         {
@@ -449,36 +417,6 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
     {
         message = string.Empty;
 
-        if (!Uri.TryCreate(TransmartBaseUrlText.Text.Trim(), UriKind.Absolute, out var transmartBaseUri)
-            || transmartBaseUri.Scheme is not ("http" or "https"))
-        {
-            message = "Transmart Base URL 需要是有效的 http 或 https 地址。";
-            TransmartBaseUrlText.Focus();
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(TransmartModelText.Text))
-        {
-            message = "Transmart Model 不能为空。";
-            TransmartModelText.Focus();
-            return false;
-        }
-
-        if (!Uri.TryCreate(OpenAiBaseUrlText.Text.Trim(), UriKind.Absolute, out var openAiBaseUri)
-            || openAiBaseUri.Scheme is not ("http" or "https"))
-        {
-            message = "OpenAI Base URL 需要是有效的 http 或 https 地址。";
-            OpenAiBaseUrlText.Focus();
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(OpenAiModelText.Text))
-        {
-            message = "OpenAI Model 不能为空。";
-            OpenAiModelText.Focus();
-            return false;
-        }
-
         if (!HotkeyGesture.TryParse(GetHeaderHotkeyText(), out _))
         {
             message = "快捷键格式需要类似 Ctrl+Alt+E，并包含至少一个修饰键。";
@@ -493,22 +431,14 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             return false;
         }
 
-        if (OpenAiForTranslationCheck.IsChecked == true
-            && !_secretStorage.HasApiKey()
-            && string.IsNullOrWhiteSpace(GetApiKeyInput()))
-        {
-            message = "已启用 OpenAI 翻译通道，请先设置 API Key。";
-            ApiKeyBox.Focus();
-            return false;
-        }
-
         return true;
     }
 
     private void SetBusy(bool isBusy, string? message = null)
     {
         _isBusy = isBusy;
-        TestButton.IsEnabled = !isBusy;
+        TestButton.IsEnabled = !isBusy && ProviderList.SelectedItem is not null;
+        ProviderList.IsEnabled = !isBusy;
         AdvancedClearHistoryButton.IsEnabled = !isBusy;
         OpenProgramDirectoryButton.IsEnabled = !isBusy;
         OpenUserDataDirectoryButton.IsEnabled = !isBusy;
@@ -666,11 +596,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
 
-        var ease = new BackEase
-        {
-            EasingMode = EasingMode.EaseOut,
-            Amplitude = 0.35
-        };
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var scaleX = new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(200))
         {
             EasingFunction = ease
@@ -809,66 +735,29 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
 
     }
 
-    private async void ApiKeyReveal_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_apiKeyVisible)
-        {
-            var password = ApiKeyBox.Password == ApiKeyMask && _secretStorage.HasApiKey()
-                ? await _secretStorage.GetApiKeyAsync() ?? string.Empty
-                : ApiKeyBox.Password;
-            ApiKeyRevealText.Text = password;
-            ApiKeyRevealText.Visibility = Visibility.Visible;
-            ApiKeyBox.Visibility = Visibility.Collapsed;
-            _apiKeyVisible = true;
-            return;
-        }
-
-        SetApiKeyHidden(ApiKeyRevealText.Text);
-    }
-
-    private void SetApiKeyHidden(string password)
-    {
-        _apiKeyVisible = false;
-        ApiKeyBox.Password = password;
-        ApiKeyRevealText.Text = password == ApiKeyMask ? string.Empty : password;
-        ApiKeyRevealText.Visibility = Visibility.Collapsed;
-        ApiKeyBox.Visibility = Visibility.Visible;
-    }
-
-    private string GetApiKeyInput()
-    {
-        return _apiKeyVisible ? ApiKeyRevealText.Text.Trim() : ApiKeyBox.Password.Trim();
-    }
-
-    private void OpenAiForTranslationCheck_Changed(object sender, RoutedEventArgs e)
+    private void ProviderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isLoadingSettings)
         {
             return;
         }
 
-        UpdateApiHintText();
+        if (ProviderList.SelectedItem is null && e.RemovedItems.Count > 0)
+        {
+            ProviderList.SelectedItem = e.RemovedItems[0];
+            return;
+        }
+
+        ResetTrialResult();
     }
 
-    private void UpdateApiHintText()
+    private void ResetTrialResult()
     {
-        if (ApiKeyStatusText is null)
-        {
-            return;
-        }
-
-        var hasStoredApiKey = _secretStorage.HasApiKey();
-        if (OpenAiForTranslationCheck.IsChecked == true)
-        {
-            ApiKeyStatusText.Text = hasStoredApiKey
-                ? "已启用 OpenAI 翻译通道：翻译和解释都会走 OpenAI。"
-                : "已启用 OpenAI 翻译通道，但尚未保存 API Key。";
-            return;
-        }
-
-        ApiKeyStatusText.Text = hasStoredApiKey
-            ? "翻译走 Transmart，解释走 OpenAI。"
-            : "翻译走 Transmart。若要使用解释模式，请先保存 OpenAI API Key。";
+        var provider = ProviderList.SelectedItem as TranslationProviderOption;
+        TestButton.IsEnabled = !_isBusy && provider is not null;
+        TrialResultText.Text = provider is null
+            ? "当前没有可用的免密钥服务。"
+            : $"测试将向{provider.Label}发送：{TranslationRequest.ConnectionTestText}";
     }
 
     private void ThemeRadio_Checked(object sender, RoutedEventArgs e)
@@ -1132,11 +1021,11 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
             var label = new TextBlock
             {
                 Text = part,
-                FontSize = 10,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Display, Segoe UI"),
+                FontSize = 11,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            label.SetResourceReference(TextBlock.FontFamilyProperty, "Font.App");
             label.SetResourceReference(TextBlock.ForegroundProperty, "Settings.TextMutedBrush");
 
             var keycap = new Border
@@ -1262,6 +1151,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
         var useDarkPreview = string.Equals(effectiveTheme, "Dark", StringComparison.OrdinalIgnoreCase);
 
         SetSolidBrush("Settings.ShellBrush", palette.Shell);
+        SetSolidBrush("Settings.NavHover", palette.NavHover);
         SetSolidBrush("Settings.TextPrimaryBrush", palette.TextPrimary);
         SetSolidBrush("Settings.TextSecondaryBrush", palette.TextSecondary);
         SetSolidBrush("Settings.TextMutedBrush", palette.TextMuted);
@@ -1285,6 +1175,7 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
         SetSolidBrush("Settings.ScrollBarThumbBrush", palette.ScrollBarThumb);
         SetSolidBrush("Settings.ScrollBarThumbHoverBrush", palette.ScrollBarThumbHover);
         SetSolidBrush("Settings.AccentBrush", palette.Accent);
+        SetSolidBrush("Settings.SelectionTintBrush", System.Windows.Media.Color.FromArgb(38, palette.Accent.R, palette.Accent.G, palette.Accent.B));
         SetSolidBrush("Settings.SuccessBrush", palette.Success);
         SetSolidBrush("Settings.WarningBrush", palette.Warning);
         SetSolidBrush("Settings.BlueSoftBrush", palette.BlueSoft);
@@ -1301,11 +1192,10 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
         Resources[resourceKey] = new SolidColorBrush(color);
     }
 
-    private void SetTestButtonState(TestButtonState state)
+    private void SetTestButtonBusy(bool busy)
     {
-        TestButtonIdleContent.Visibility = state == TestButtonState.Idle ? Visibility.Visible : Visibility.Collapsed;
-        TestButtonBusyContent.Visibility = state == TestButtonState.Testing ? Visibility.Visible : Visibility.Collapsed;
-        TestButtonSuccessContent.Visibility = state == TestButtonState.Success ? Visibility.Visible : Visibility.Collapsed;
+        TestButtonIdleContent.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        TestButtonBusyContent.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static string GetComboValue(System.Windows.Controls.ComboBox comboBox)
@@ -1365,10 +1255,4 @@ public partial class SettingsWindow : Window, IHermesConfirmationHost
         return key.ToString();
     }
 
-    private enum TestButtonState
-    {
-        Idle,
-        Testing,
-        Success
-    }
 }

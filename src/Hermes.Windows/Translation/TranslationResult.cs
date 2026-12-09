@@ -3,9 +3,7 @@
 public enum TranslationErrorKind
 {
     None,
-    MissingApiKey,
     Authentication,
-    QuotaOrBilling,
     RateLimit,
     Timeout,
     Network,

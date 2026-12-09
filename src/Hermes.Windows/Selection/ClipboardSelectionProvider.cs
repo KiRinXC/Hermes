@@ -32,6 +32,12 @@ public sealed class ClipboardSelectionProvider
                 return SelectionResult.Empty("原选区所在窗口已变化，请重新划词。", foreground);
             }
 
+            if (_foregroundWindowService.IsExcluded(foreground)
+                || _foregroundWindowService.IsFocusedElementSensitive())
+            {
+                return SelectionResult.Empty("当前应用或控件已被排除。", foreground);
+            }
+
             System.Windows.IDataObject? original = null;
             var clipboardMutated = false;
             try
@@ -101,9 +107,15 @@ public sealed class ClipboardSelectionProvider
 
     public async Task<SelectionResult> ReadClipboardTextAsync(CancellationToken cancellationToken = default)
     {
-        var foreground = _foregroundWindowService.GetForegroundWindowInfo();
         return await RunOnStaThreadAsync(() =>
         {
+            var foreground = _foregroundWindowService.GetForegroundWindowInfo();
+            if (_foregroundWindowService.IsExcluded(foreground)
+                || _foregroundWindowService.IsFocusedElementSensitive())
+            {
+                return SelectionResult.Empty("当前应用或控件已被排除。", foreground);
+            }
+
             try
             {
                 var text = System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : string.Empty;

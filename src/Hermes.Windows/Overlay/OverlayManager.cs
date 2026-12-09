@@ -1,5 +1,4 @@
-﻿using Hermes.Windows.Infrastructure;
-using Hermes.Windows.Selection;
+﻿using Hermes.Windows.Selection;
 using Hermes.Windows.Settings;
 using Hermes.Windows.UI.Themes;
 using WpfApplication = System.Windows.Application;
@@ -69,7 +68,7 @@ public sealed class OverlayManager
         string? loadingBodyText = null)
     {
         var popup = CreatePopup();
-        popup.SetSourcePreview(Redactor.SummarizeText(selection.Text, 320));
+        popup.SetSourcePreview(selection.Text ?? string.Empty);
         popup.SetLoading(loadingStateText, loadingBodyText);
 
         var position = selection.Bounds is { } bounds

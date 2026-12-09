@@ -5,21 +5,18 @@ public sealed record SettingsOption(string Value, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record TranslationProviderOption(string Value, string Label, string Host, string Usage)
+{
+    public string AccessibleName => $"{Label}，{Host}。{Usage}";
+}
+
 public static class SettingsWindowOptions
 {
-    public static IReadOnlyList<SettingsOption> Providers { get; } =
+    public static IReadOnlyList<TranslationProviderOption> Providers { get; } =
     [
-        new("Transmart", "Tencent Transmart (Recommended)"),
-        new("OpenAI", "OpenAI"),
-        new("OpenAI-compatible", "OpenAI-compatible")
-    ];
-
-    public static IReadOnlyList<SettingsOption> TranslationStyles { get; } =
-    [
-        new("natural", "\u81EA\u7136\u6D41\u5229 (Natural)"),
-        new("literal", "\u4E25\u683C\u76F4\u8BD1 (Literal)"),
-        new("professional", "\u5B66\u672F\u4E13\u4E1A (Professional)"),
-        new("concise", "\u6781\u7B80\u7CBE\u70BC (Concise)")
+        new("VolcengineWeb", "火山网页翻译", "translate.volcengine.com", "使用公开网页通道，第三方调用额度未公布。"),
+        new("NllbCommunity", "NLLB 社区 · 限非商业用途", "winstxnhdw-nllb-api.hf.space",
+            "仅限非商业学习或研究。原文将作为查询参数发往 Hugging Face 公开演示，服务方可能记录原文，实例可能休眠或限流。")
     ];
 
     public static IReadOnlyList<SettingsOption> Themes { get; } =

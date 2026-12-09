@@ -11,6 +11,8 @@ public static class SelectionReadResponsivenessTests
         suite.Add("clipboard fallback uses dedicated sta thread", ClipboardFallbackUsesDedicatedStaThread);
         suite.Add("clipboard fallback requires a fresh clipboard update", ClipboardFallbackRequiresFreshUpdate);
         suite.Add("clipboard fallback preserves the selection target window", ClipboardFallbackPreservesTargetWindow);
+        suite.Add("clipboard translation checks sensitive foreground context", ClipboardTranslationChecksSensitiveContext);
+        suite.Add("sensitivity inspection fails closed when UI automation is unavailable", SensitivityInspectionFailsClosed);
     }
 
     private static void UiAutomationSelectionReadRunsOffUiThread()
@@ -55,6 +57,28 @@ public static class SelectionReadResponsivenessTests
         TestAssert.True(ForegroundWindowService.MatchesExpectedWindow(expected, same));
         TestAssert.False(ForegroundWindowService.MatchesExpectedWindow(expected, different));
         TestAssert.True(ForegroundWindowService.MatchesExpectedWindow(null, different));
+    }
+
+    private static void ClipboardTranslationChecksSensitiveContext()
+    {
+        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Selection/SelectionOrchestrator.cs"));
+        var methodStart = code.IndexOf("ReadClipboardAsync(", StringComparison.Ordinal);
+        var methodEnd = code.IndexOf("\n    }", methodStart, StringComparison.Ordinal);
+        var method = code[methodStart..methodEnd];
+
+        TestAssert.Contains("_foregroundWindowService.IsExcluded(foreground)", method);
+        TestAssert.Contains("IsUnsafeForegroundAsync(foreground, cancellationToken)", method);
+        TestAssert.Contains("MatchesExpectedWindow(expectedForeground, currentForeground)", code);
+
+        var clipboardCode = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Selection/ClipboardSelectionProvider.cs"));
+        TestAssert.True(clipboardCode.Split("_foregroundWindowService.IsFocusedElementSensitive()", StringSplitOptions.None).Length >= 3);
+    }
+
+    private static void SensitivityInspectionFailsClosed()
+    {
+        TestAssert.False(ForegroundWindowService.IsSensitiveElement(false));
+        TestAssert.True(ForegroundWindowService.IsSensitiveElement(true));
+        TestAssert.True(ForegroundWindowService.IsSensitiveElement(null));
     }
 
     private static string FindRepoFile(string relativePath)

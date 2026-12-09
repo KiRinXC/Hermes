@@ -2,7 +2,6 @@ using System.IO;
 using System.Text.Json;
 using Hermes.Windows.Infrastructure;
 using Hermes.Windows.Settings;
-using Hermes.Windows.Translation;
 
 namespace Hermes.Windows.History;
 
@@ -21,7 +20,7 @@ public sealed class TranslationHistoryService
     public async Task SaveAsync(
         string sourceText,
         string translatedText,
-        TranslationMode mode = TranslationMode.Translate,
+        string provider,
         CancellationToken cancellationToken = default)
     {
         var settings = _settingsService.Current;
@@ -30,14 +29,13 @@ public sealed class TranslationHistoryService
             return;
         }
 
-        var (provider, model) = ResolveProviderAndModel(settings, mode);
         var records = await LoadAsync(cancellationToken);
         records.Insert(0, new TranslationHistoryRecord(
             DateTimeOffset.Now,
             settings.Privacy.SaveOriginalText ? sourceText : null,
             translatedText,
             provider,
-            model));
+            string.Empty));
 
         AppPaths.EnsureCreated();
         await using var stream = File.Create(AppPaths.HistoryPath);
@@ -72,20 +70,5 @@ public sealed class TranslationHistoryService
         }
 
         return Task.CompletedTask;
-    }
-
-    private static (string Provider, string Model) ResolveProviderAndModel(AppSettings settings, TranslationMode mode)
-    {
-        if (mode == TranslationMode.Explain)
-        {
-            return ("OpenAI", settings.Api.OpenAi.Model);
-        }
-
-        if (settings.Api.UseOpenAiForTranslation)
-        {
-            return ("OpenAI", settings.Api.OpenAi.Model);
-        }
-
-        return ("Transmart", settings.Api.Transmart.Model);
     }
 }

@@ -4,34 +4,16 @@ namespace Hermes.Windows.Input;
 
 internal static class KeyboardModifierState
 {
-    private static int _leftCtrlDown;
-    private static int _rightCtrlDown;
     private static int _leftAltDown;
     private static int _rightAltDown;
-    private static long _lastCtrlDownTimeMs;
-    private static long _lastCtrlUpTimeMs;
     private static long _lastAltDownTimeMs;
     private static long _lastAltUpTimeMs;
-
-    public static bool IsCtrlDown()
-    {
-        return Volatile.Read(ref _leftCtrlDown) != 0
-            || Volatile.Read(ref _rightCtrlDown) != 0
-            || IsCtrlPhysicallyDown();
-    }
 
     public static bool IsAltDown()
     {
         return Volatile.Read(ref _leftAltDown) != 0
             || Volatile.Read(ref _rightAltDown) != 0
             || IsAltPhysicallyDown();
-    }
-
-    public static bool IsCtrlPhysicallyDown()
-    {
-        return IsKeyDown(NativeMethods.VkControl)
-            || IsKeyDown(NativeMethods.VkLControl)
-            || IsKeyDown(NativeMethods.VkRControl);
     }
 
     public static bool IsAltPhysicallyDown()
@@ -43,40 +25,28 @@ internal static class KeyboardModifierState
 
     public static void NoteKeyState(uint virtualKey, bool isDown, uint messageTimeMs = 0)
     {
-        var value = isDown ? 1 : 0;
-        var eventTimeMs = messageTimeMs == 0 ? Environment.TickCount64 : messageTimeMs;
-        switch (virtualKey)
+        if (virtualKey is not (NativeMethods.VkMenu or NativeMethods.VkLMenu or NativeMethods.VkRMenu))
         {
-            case NativeMethods.VkControl:
-            case NativeMethods.VkLControl:
-                Interlocked.Exchange(ref _leftCtrlDown, value);
-                RecordTransition(ref _lastCtrlDownTimeMs, ref _lastCtrlUpTimeMs, isDown, eventTimeMs);
-                break;
-            case NativeMethods.VkRControl:
-                Interlocked.Exchange(ref _rightCtrlDown, value);
-                RecordTransition(ref _lastCtrlDownTimeMs, ref _lastCtrlUpTimeMs, isDown, eventTimeMs);
-                break;
-            case NativeMethods.VkMenu:
-            case NativeMethods.VkLMenu:
-                Interlocked.Exchange(ref _leftAltDown, value);
-                RecordTransition(ref _lastAltDownTimeMs, ref _lastAltUpTimeMs, isDown, eventTimeMs);
-                break;
-            case NativeMethods.VkRMenu:
-                Interlocked.Exchange(ref _rightAltDown, value);
-                RecordTransition(ref _lastAltDownTimeMs, ref _lastAltUpTimeMs, isDown, eventTimeMs);
-                break;
+            return;
         }
-    }
 
-    public static bool WasCtrlDownAt(long messageTimeMs, TimeSpan tolerance, bool allowCurrentStateFallback = true)
-    {
-        return WasModifierDownAt(
-            messageTimeMs,
-            tolerance,
-            IsCtrlDown(),
-            allowCurrentStateFallback,
-            Volatile.Read(ref _lastCtrlDownTimeMs),
-            Volatile.Read(ref _lastCtrlUpTimeMs));
+        var wasDown = _leftAltDown != 0 || _rightAltDown != 0;
+        var value = isDown ? 1 : 0;
+        if (virtualKey == NativeMethods.VkRMenu)
+        {
+            Volatile.Write(ref _rightAltDown, value);
+        }
+        else
+        {
+            Volatile.Write(ref _leftAltDown, value);
+        }
+
+        var nowDown = _leftAltDown != 0 || _rightAltDown != 0;
+        if (wasDown != nowDown)
+        {
+            var eventTimeMs = messageTimeMs == 0 ? Environment.TickCount64 : messageTimeMs;
+            RecordTransition(ref _lastAltDownTimeMs, ref _lastAltUpTimeMs, nowDown, eventTimeMs);
+        }
     }
 
     public static bool WasAltDownAt(long messageTimeMs, TimeSpan tolerance, bool allowCurrentStateFallback = true)
@@ -92,12 +62,8 @@ internal static class KeyboardModifierState
 
     public static void ResetTrackedState()
     {
-        Interlocked.Exchange(ref _leftCtrlDown, 0);
-        Interlocked.Exchange(ref _rightCtrlDown, 0);
         Interlocked.Exchange(ref _leftAltDown, 0);
         Interlocked.Exchange(ref _rightAltDown, 0);
-        Interlocked.Exchange(ref _lastCtrlDownTimeMs, 0);
-        Interlocked.Exchange(ref _lastCtrlUpTimeMs, 0);
         Interlocked.Exchange(ref _lastAltDownTimeMs, 0);
         Interlocked.Exchange(ref _lastAltUpTimeMs, 0);
     }

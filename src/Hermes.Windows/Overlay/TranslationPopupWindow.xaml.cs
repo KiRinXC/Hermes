@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -20,7 +20,6 @@ public partial class TranslationPopupWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _sizePersistTimer;
     private readonly StringBuilder _streamingText = new();
     private string? _translatedText;
-    private string? _sourcePreview;
     private string? _loadingStateText;
     private bool _isPinned;
     private bool _clamping;
@@ -61,6 +60,14 @@ public partial class TranslationPopupWindow : Window
 
     public event EventHandler<PopupSizeChangedEventArgs>? SizeChangedByUser;
 
+    private void CardContent_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var radius = Math.Max(0, Card.CornerRadius.TopLeft - Card.BorderThickness.Left);
+        var clip = new RectangleGeometry(new Rect(e.NewSize), radius, radius);
+        clip.Freeze();
+        ((FrameworkElement)sender).Clip = clip;
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
@@ -85,7 +92,6 @@ public partial class TranslationPopupWindow : Window
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
-        UpdateBodyScrollHeight();
         if (IsLoaded && sizeInfo.WidthChanged || IsLoaded && sizeInfo.HeightChanged)
         {
             _sizePersistTimer.Stop();
@@ -104,18 +110,17 @@ public partial class TranslationPopupWindow : Window
         SourcePreviewText.LineHeight = appliedFontSize * 1.45;
         var screen = DpiAwareScreen.GetWorkingAreaDip(Forms.Cursor.Position);
         MaxHeight = Math.Min(720, screen.Height * 0.86);
-        UpdateBodyScrollHeight();
     }
 
     public void SetSourcePreview(string text)
     {
-        _sourcePreview = text;
-        SourceContainer.Visibility = Visibility.Collapsed;
-        RenderSourcePreview();
+        SourcePreviewText.Text = text;
+        SourceScroll.ScrollToTop();
     }
 
     public void SetLoading(string? stateText = null, string? bodyText = null)
     {
+        ResetReadingView();
         _translatedText = null;
         _loadingStateText = string.IsNullOrWhiteSpace(stateText) ? "正在翻译..." : stateText;
         _streamingText.Clear();
@@ -160,6 +165,12 @@ public partial class TranslationPopupWindow : Window
         BodyScroll.Visibility = Visibility.Visible;
         FadeOutProgress();
         StateText.Text = "译文";
+        if (!string.IsNullOrWhiteSpace(SourcePreviewText.Text))
+        {
+            TranslationTab.IsChecked = true;
+            ReadingTabs.Visibility = Visibility.Visible;
+            StateText.Visibility = Visibility.Collapsed;
+        }
         StateText.Foreground = (WpfBrush)FindResource("Brush.TextMuted");
         RenderTranslatedText(translatedText);
         AnimateBodyReveal();
@@ -192,6 +203,7 @@ public partial class TranslationPopupWindow : Window
 
     public void SetError(string message, bool showSettings)
     {
+        ResetReadingView();
         _translatedText = null;
         _loadingStateText = null;
         _streamingText.Clear();
@@ -205,7 +217,7 @@ public partial class TranslationPopupWindow : Window
         FadeOutProgress();
         StateText.Text = "无法翻译";
         StateText.Foreground = (WpfBrush)FindResource("Brush.Danger");
-        ErrorText.Text = $"Hermes 提示：{message}";
+        ErrorText.Text = message;
     }
 
     public void CloseWithFade()
@@ -285,9 +297,20 @@ public partial class TranslationPopupWindow : Window
         return false;
     }
 
-    private void RenderSourcePreview()
+    private void ResetReadingView()
     {
-        SourcePreviewText.Text = _sourcePreview ?? string.Empty;
+        ReadingTabs.Visibility = Visibility.Collapsed;
+        TranslationTab.IsChecked = true;
+        SourceScroll.Visibility = Visibility.Collapsed;
+        BodyScroll.ScrollToTop();
+        StateText.Visibility = Visibility.Visible;
+    }
+
+    private void ReadingTab_Checked(object sender, RoutedEventArgs e)
+    {
+        bool readSource = sender == SourceTab;
+        SourceScroll.Visibility = readSource ? Visibility.Visible : Visibility.Collapsed;
+        BodyScroll.Visibility = readSource ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RenderTranslatedText(string text)
@@ -310,12 +333,6 @@ public partial class TranslationPopupWindow : Window
 
         handled = true;
         return result;
-    }
-
-    private void UpdateBodyScrollHeight()
-    {
-        var availableHeight = (ActualHeight > 0 ? ActualHeight : Height) - 150;
-        BodyScroll.MaxHeight = Math.Max(80, availableHeight);
     }
 
     private WpfBrush ResolveBrushResource(string key)
@@ -356,15 +373,6 @@ public partial class TranslationPopupWindow : Window
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });
-
-        if (Card.RenderTransform is TranslateTransform translate)
-        {
-            translate.Y = 10;
-            translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(150))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
-        }
     }
 
     private void FadeOutAndClose()
@@ -375,14 +383,6 @@ public partial class TranslationPopupWindow : Window
         }
 
         _isClosing = true;
-        if (Card.RenderTransform is TranslateTransform translate)
-        {
-            translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4, TimeSpan.FromMilliseconds(100))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
-            });
-        }
-
         var animation = new DoubleAnimation(0, TimeSpan.FromMilliseconds(100))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }

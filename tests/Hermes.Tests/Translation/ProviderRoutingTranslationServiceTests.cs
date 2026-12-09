@@ -1,4 +1,6 @@
-using System.IO;
+using Hermes.Windows.Infrastructure;
+using Hermes.Windows.Settings;
+using Hermes.Windows.Translation;
 
 namespace Hermes.Tests.Translation;
 
@@ -6,41 +8,37 @@ public static class ProviderRoutingTranslationServiceTests
 {
     public static void Register(TestSuite suite)
     {
-        suite.Add("provider routing sends explanation to openai", SendsExplanationToOpenAi);
-        suite.Add("provider routing sends translation by toggle", SendsTranslationByToggle);
+        suite.Add("all translation entry points use the selected provider", UsesSelectedProvider);
     }
 
-    private static void SendsExplanationToOpenAi()
+    private static void UsesSelectedProvider()
     {
-        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Translation/ProviderRoutingTranslationService.cs"));
+        var settings = new SettingsService(new AppLogger());
+        string[] providers = ["VolcengineWeb", "NllbCommunity"];
+        var services = providers.ToDictionary(name => name, name => (ITranslationService)new NamedTranslationService(name));
+        var router = new ProviderRoutingTranslationService(settings, services);
+        var request = new TranslationRequest("hello");
 
-        TestAssert.True(code.Contains("if (mode == TranslationMode.Explain)", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("return _openAiService;", StringComparison.Ordinal));
-    }
-
-    private static void SendsTranslationByToggle()
-    {
-        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Translation/ProviderRoutingTranslationService.cs"));
-
-        TestAssert.True(code.Contains("_settingsService.Current.Api.UseOpenAiForTranslation", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("? _openAiService", StringComparison.Ordinal));
-        TestAssert.True(code.Contains(": _transmartService;", StringComparison.Ordinal));
-    }
-
-    private static string FindRepoFile(string relativePath)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var provider in providers)
         {
-            var candidate = Path.Combine(directory.FullName, relativePath);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            directory = directory.Parent;
+            settings.Current.Api.Provider = provider;
+            TestAssert.Equal(provider, router.TestConnectionAsync().GetAwaiter().GetResult().TranslatedText);
+            TestAssert.Equal(provider, router.TranslateAsync(request).GetAwaiter().GetResult().TranslatedText);
+            TestAssert.Equal(provider, router.TranslateStreamAsync(request, (_, _) => Task.CompletedTask)
+                .GetAwaiter().GetResult().TranslatedText);
         }
+    }
 
-        throw new FileNotFoundException($"Could not find repo file '{relativePath}'.");
+    private sealed class NamedTranslationService(string name) : ITranslationService
+    {
+        public Task<TranslationResult> TestConnectionAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(TranslationResult.Ok(name));
+
+        public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken = default)
+            => TestConnectionAsync(cancellationToken);
+
+        public Task<TranslationResult> TranslateStreamAsync(
+            TranslationRequest request, Func<TranslationStreamEvent, CancellationToken, Task> onEvent,
+            CancellationToken cancellationToken = default) => TestConnectionAsync(cancellationToken);
     }
 }

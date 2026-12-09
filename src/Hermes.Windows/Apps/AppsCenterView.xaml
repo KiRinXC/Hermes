@@ -4,7 +4,7 @@
              Background="Transparent">
     <UserControl.Resources>
         <Style x:Key="Apps.CardButton" TargetType="{x:Type Button}">
-            <Setter Property="MinHeight" Value="88"/>
+            <Setter Property="MinHeight" Value="100"/>
             <Setter Property="Padding" Value="18"/>
             <Setter Property="Foreground" Value="{DynamicResource Settings.TextPrimaryBrush}"/>
             <Setter Property="Background" Value="{DynamicResource Settings.CardBrush}"/>
@@ -17,7 +17,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Button}">
                         <Border x:Name="Chrome"
-                                CornerRadius="10"
+                                CornerRadius="12"
                                 Padding="{TemplateBinding Padding}"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -46,7 +46,7 @@
 
     <Grid>
         <ScrollViewer x:Name="CatalogView" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,24,10">
+            <StackPanel Margin="24,2,24,12">
                 <ItemsControl x:Name="AppsItems">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -57,21 +57,19 @@
                                     AutomationProperties.Name="{Binding Name}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="54"/>
+                                        <ColumnDefinition Width="64"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="24"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Width="42"
-                                            Height="42"
-                                            CornerRadius="10"
+                                    <Border Width="48"
+                                            Height="48"
+                                            CornerRadius="12"
                                             HorizontalAlignment="Left"
-                                            Background="{DynamicResource Settings.ControlBrush}"
-                                            BorderBrush="{DynamicResource Settings.BorderBrush}"
-                                            BorderThickness="1">
+                                            Background="{DynamicResource Settings.SelectionTintBrush}">
                                         <Viewbox Width="22" Height="22">
                                             <Path Data="{Binding Icon}"
                                                   Stretch="Uniform"
-                                                  Stroke="{DynamicResource Settings.AccentBrush}"
+                                                  Stroke="{DynamicResource Settings.BlueSoftBrush}"
                                                   StrokeThickness="1.35"
                                                   StrokeStartLineCap="Round"
                                                   StrokeEndLineCap="Round"
@@ -80,7 +78,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}"
-                                                   Style="{DynamicResource Settings.Label}"/>
+                                                   Style="{DynamicResource Settings.CardTitle}"/>
                                         <TextBlock Text="{Binding Description}"
                                                    Style="{DynamicResource Settings.Helper}"
                                                    Margin="0,5,8,0"/>
@@ -104,12 +102,12 @@
 
         <Grid x:Name="DetailView" Visibility="Collapsed">
             <Grid.RowDefinitions>
-                <RowDefinition Height="44"/>
+                <RowDefinition Height="46"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Border BorderBrush="{DynamicResource Settings.FaintDividerBrush}"
                     BorderThickness="0,0,0,1">
-                <Grid Margin="24,0">
+                <Grid Margin="24,0,24,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>

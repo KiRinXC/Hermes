@@ -1,31 +1,32 @@
+using System.Net.Http;
 using Hermes.Windows.Settings;
 
 namespace Hermes.Windows.Translation;
 
-public sealed class ProviderRoutingTranslationService : ITranslationService
+public sealed class ProviderRoutingTranslationService(
+    SettingsService settings,
+    IReadOnlyDictionary<string, ITranslationService> services) : ITranslationService
 {
-    private readonly ITranslationService _openAiService;
-    private readonly ITranslationService _transmartService;
-    private readonly SettingsService _settingsService;
-
-    public ProviderRoutingTranslationService(
-        ITranslationService openAiService,
-        ITranslationService transmartService,
-        SettingsService settingsService)
+    public static ProviderRoutingTranslationService Create(SettingsService settings)
     {
-        _openAiService = openAiService;
-        _transmartService = transmartService;
-        _settingsService = settingsService;
+        var client = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false });
+        return new ProviderRoutingTranslationService(settings, new Dictionary<string, ITranslationService>
+        {
+            ["VolcengineWeb"] = new VolcengineWebTranslationService(client),
+            ["NllbCommunity"] = new NllbCommunityTranslationService(client)
+        });
     }
+
+    private ITranslationService ActiveService => services[settings.Current.Api.Provider];
 
     public Task<TranslationResult> TestConnectionAsync(CancellationToken cancellationToken = default)
     {
-        return ResolveForMode(TranslationMode.Translate).TestConnectionAsync(cancellationToken);
+        return ActiveService.TestConnectionAsync(cancellationToken);
     }
 
     public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken = default)
     {
-        return ResolveForRequest(request).TranslateAsync(request, cancellationToken);
+        return ActiveService.TranslateAsync(request, cancellationToken);
     }
 
     public Task<TranslationResult> TranslateStreamAsync(
@@ -33,23 +34,6 @@ public sealed class ProviderRoutingTranslationService : ITranslationService
         Func<TranslationStreamEvent, CancellationToken, Task> onEvent,
         CancellationToken cancellationToken = default)
     {
-        return ResolveForRequest(request).TranslateStreamAsync(request, onEvent, cancellationToken);
-    }
-
-    private ITranslationService ResolveForRequest(TranslationRequest request)
-    {
-        return ResolveForMode(request.Mode);
-    }
-
-    private ITranslationService ResolveForMode(TranslationMode mode)
-    {
-        if (mode == TranslationMode.Explain)
-        {
-            return _openAiService;
-        }
-
-        return _settingsService.Current.Api.UseOpenAiForTranslation
-            ? _openAiService
-            : _transmartService;
+        return ActiveService.TranslateStreamAsync(request, onEvent, cancellationToken);
     }
 }

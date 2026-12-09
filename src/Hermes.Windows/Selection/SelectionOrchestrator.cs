@@ -45,12 +45,13 @@ public sealed class SelectionOrchestrator
         }
 
         if (_foregroundWindowService.IsExcluded(foreground)
-            || await _foregroundWindowService.IsFocusedElementSensitiveAsync(cancellationToken))
+            || await IsUnsafeForegroundAsync(expectedForeground ?? foreground, cancellationToken))
         {
             var excludedResult = SelectionResult.Empty("当前应用或控件已被排除。", foreground);
             return (excludedResult, SelectionValidationResult.Invalid(excludedResult.Message!));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var result = await _uiAutomationProvider.TryGetSelectionAsync(cancellationToken);
         var validation = SelectionTextValidator.Validate(result.Text, _settingsService.Current);
         if (result.Success && validation.IsValid)
@@ -65,8 +66,27 @@ public sealed class SelectionOrchestrator
 
     public async Task<(SelectionResult Result, SelectionValidationResult Validation)> ReadClipboardAsync(CancellationToken cancellationToken = default)
     {
+        var foreground = _foregroundWindowService.GetForegroundWindowInfo();
+        if (_foregroundWindowService.IsExcluded(foreground)
+            || await IsUnsafeForegroundAsync(foreground, cancellationToken))
+        {
+            var excludedResult = SelectionResult.Empty("当前应用或控件已被排除。", foreground);
+            return (excludedResult, SelectionValidationResult.Invalid(excludedResult.Message!));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         var result = await _clipboardProvider.ReadClipboardTextAsync(cancellationToken);
         var validation = SelectionTextValidator.Validate(result.Text, _settingsService.Current);
         return (result, validation);
+    }
+
+    private async Task<bool> IsUnsafeForegroundAsync(
+        ForegroundWindowInfo? expectedForeground,
+        CancellationToken cancellationToken)
+    {
+        var sensitive = await _foregroundWindowService.IsFocusedElementSensitiveAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var currentForeground = _foregroundWindowService.GetForegroundWindowInfo();
+        return sensitive || !ForegroundWindowService.MatchesExpectedWindow(expectedForeground, currentForeground);
     }
 }

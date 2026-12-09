@@ -34,6 +34,7 @@ public partial class TrayMenuWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         var style = NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64();
         NativeMethods.SetWindowLongPtr(hwnd, -20, new IntPtr(style | NativeMethods.WsExToolWindow));
+        TraySurfaceHitTest.Attach(hwnd, RootBorder);
     }
 
     protected override void OnContentRendered(EventArgs e)
@@ -90,9 +91,9 @@ public partial class TrayMenuWindow : Window
         var cursor = Forms.Cursor.Position;
         var scale = DpiAwareScreen.GetScaleForPhysicalPoint(cursor);
         var size = DpiAwareScreen.ToPhysicalSize(ActualWidth, ActualHeight, cursor);
-        var left = cursor.X - size.Width + (8 * scale.ScaleX);
-        var top = cursor.Y - size.Height - (8 * scale.ScaleY);
-        var position = DpiAwareScreen.ClampPhysical(left, top, ActualWidth, ActualHeight, cursor);
+        var left = cursor.X - size.Width + ((8 + RootBorder.Margin.Right) * scale.ScaleX);
+        var top = cursor.Y - size.Height + ((RootBorder.Margin.Bottom - 8) * scale.ScaleY);
+        var position = DpiAwareScreen.ClampPhysical(left, top, ActualWidth, ActualHeight, cursor, marginDip: 0);
 
         DpiAwareScreen.SetWindowPositionPhysical(this, position.Left, position.Top);
     }

@@ -8,7 +8,7 @@ public static class SettingsWindowOptionTests
     public static void Register(TestSuite suite)
     {
         suite.Add("settings option labels preserve storage values", LabelsPreserveStorageValues);
-        suite.Add("settings providers include transmart default option", ProvidersIncludeTransmartDefaultOption);
+        suite.Add("settings offer the verified anonymous translation routes", ProvidersMatchTranslationRoutes);
         suite.Add("settings floating button style options include high contrast pairs", FloatingButtonStyleOptionsIncludeHighContrastPairs);
         suite.Add("settings floating button size options include five steps", FloatingButtonSizeOptionsIncludeFiveSteps);
         suite.Add("settings window keeps entrance transform off Window", WindowKeepsEntranceTransformOffWindow);
@@ -27,9 +27,7 @@ public static class SettingsWindowOptionTests
         suite.Add("settings window uses light themed hotkey keycaps", WindowUsesLightThemedHotkeyKeycaps);
         suite.Add("settings hotkey recording can be cancelled", HotkeyRecordingCanBeCancelled);
         suite.Add("settings window uses local light readable toggles and sliders", WindowUsesLocalLightReadableTogglesAndSliders);
-        suite.Add("settings window uses manual model input and editable prompt", WindowUsesManualModelInputAndEditablePrompt);
-        suite.Add("settings window includes explanation preference editor", WindowIncludesExplanationPreferenceEditor);
-        suite.Add("settings window uses dual translation channels", WindowUsesDualTranslationChannels);
+        suite.Add("settings window configures the selected translation service", WindowUsesSelectedTranslationService);
         suite.Add("settings window uses close only title action and aligned api test button", WindowUsesCloseOnlyTitleActionAndAlignedApiTestButton);
         suite.Add("settings window keeps action buttons visible in light theme", WindowKeepsActionButtonsVisibleInLightTheme);
         suite.Add("settings window includes floating button style selector", WindowIncludesFloatingButtonStyleSelector);
@@ -50,20 +48,21 @@ public static class SettingsWindowOptionTests
 
     private static void LabelsPreserveStorageValues()
     {
-        var natural = SettingsWindowOptions.TranslationStyles.Single(option => option.Value == "natural");
         var dark = SettingsWindowOptions.Themes.Single(option => option.Value == "Dark");
 
-        TestAssert.Equal("自然流利 (Natural)", natural.Label);
         TestAssert.Equal("深色模式", dark.Label);
-        TestAssert.Equal("natural", natural.Value);
         TestAssert.Equal("Dark", dark.Value);
-        TestAssert.Equal(natural.Label, natural.ToString());
+        TestAssert.Equal(dark.Label, dark.ToString());
     }
 
-    private static void ProvidersIncludeTransmartDefaultOption()
+    private static void ProvidersMatchTranslationRoutes()
     {
-        var first = SettingsWindowOptions.Providers.First();
-        TestAssert.Equal("Transmart", first.Value);
+        var providers = SettingsWindowOptions.Providers;
+        TestAssert.True(providers.Select(option => option.Value)
+            .SequenceEqual(new[] { "VolcengineWeb", "NllbCommunity" }));
+        TestAssert.Contains("非商业", providers.Single(provider => provider.Value == "NllbCommunity").Label);
+        TestAssert.True(providers.All(provider => Uri.CheckHostName(provider.Host) == UriHostNameType.Dns
+            && provider.AccessibleName.Contains(provider.Label, StringComparison.Ordinal)));
     }
 
     private static void WindowKeepsExplanatoryMicrocopyConcise()
@@ -77,7 +76,7 @@ public static class SettingsWindowOptionTests
         TestAssert.False(xaml.Contains("允许信使在 Windows 登录时", StringComparison.Ordinal));
         TestAssert.False(xaml.Contains("默认使用 Tencent Transmart 进行翻译", StringComparison.Ordinal));
         TestAssert.False(xaml.Contains("开启后历史记录会同时写入源文本", StringComparison.Ordinal));
-        TestAssert.Contains("Text=\"翻译也使用 OpenAI\"", xaml);
+        TestAssert.Contains("AutomationProperties.Name=\"翻译服务\"", xaml);
         TestAssert.Contains("仅保存在本机，默认关闭。", xaml);
         TestAssert.Contains("Hermes 不上传未主动触发的文本", xaml);
         TestAssert.Contains("记录触发原因，不记录选中文本。", xaml);
@@ -196,15 +195,15 @@ public static class SettingsWindowOptionTests
         var light = SettingsWindowThemePalettes.For("Light");
         var dark = SettingsWindowThemePalettes.For("Dark");
 
-        TestAssert.Equal("#F4F5F5F7", light.Shell.ToString());
-        TestAssert.Equal("#F20A0A0C", dark.Shell.ToString());
-        TestAssert.Equal("#FF1D1D1F", light.TextPrimary.ToString());
-        TestAssert.Equal("#FFFFFFFF", dark.TextPrimary.ToString());
-        TestAssert.Equal("#FFE5E5EA", light.KeycapShell.ToString());
-        TestAssert.Equal("#33000000", dark.KeycapShell.ToString());
-        TestAssert.Equal("#FFE5E5EA", light.SegmentTrack.ToString());
+        TestAssert.Equal("#FFF6F3ED", light.Shell.ToString());
+        TestAssert.Equal("#FF20221F", dark.Shell.ToString());
+        TestAssert.Equal("#FF252722", light.TextPrimary.ToString());
+        TestAssert.Equal("#FFF6F2E8", dark.TextPrimary.ToString());
+        TestAssert.Equal("#FFE6E2D8", light.KeycapShell.ToString());
+        TestAssert.Equal("#FF262923", dark.KeycapShell.ToString());
+        TestAssert.Equal("#FFE6E2D8", light.SegmentTrack.ToString());
         TestAssert.Equal("#FFFFFFFF", light.SegmentIndicator.ToString());
-        TestAssert.Equal("#FFD1D1D6", light.SegmentIndicatorBorder.ToString());
+        TestAssert.Equal("#FFCEC9BD", light.SegmentIndicatorBorder.ToString());
     }
 
     private static void WindowUsesLocalControlCenterInputStyles()
@@ -213,7 +212,6 @@ public static class SettingsWindowOptionTests
 
         TestAssert.False(xaml.Contains("众神的语言信使", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("x:Key=\"Settings.TextBox\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Key=\"Settings.PasswordBox\"", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("x:Key=\"Settings.ComboBox\"", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("Value=\"{DynamicResource Settings.ControlBrush}\"", StringComparison.Ordinal));
     }
@@ -237,7 +235,7 @@ public static class SettingsWindowOptionTests
         TestAssert.True(xaml.Contains("x:Name=\"TestButton\"", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("x:Name=\"AdvancedClearHistoryButton\"", StringComparison.Ordinal));
 
-        var footerStart = xaml.IndexOf("<Border Grid.Row=\"4\"", StringComparison.Ordinal);
+        var footerStart = xaml.IndexOf("x:Name=\"SettingsFooter\"", StringComparison.Ordinal);
         TestAssert.True(footerStart >= 0);
         var footer = xaml[footerStart..];
         TestAssert.False(footer.Contains("x:Name=\"TestButton\"", StringComparison.Ordinal));
@@ -270,9 +268,9 @@ public static class SettingsWindowOptionTests
         TestAssert.True(code.Contains("SetSolidBrush(\"Settings.SegmentTrackBrush\", palette.SegmentTrack)", StringComparison.Ordinal));
         TestAssert.True(code.Contains("SetSolidBrush(\"Settings.SegmentIndicatorBrush\", palette.SegmentIndicator)", StringComparison.Ordinal));
         TestAssert.False(xaml.Contains("Background=\"#26FFFFFF\"", StringComparison.Ordinal));
-        TestAssert.Equal("#FFE5E5EA", light.SegmentTrack.ToString());
+        TestAssert.Equal("#FFE6E2D8", light.SegmentTrack.ToString());
         TestAssert.Equal("#FFFFFFFF", light.SegmentIndicator.ToString());
-        TestAssert.Equal("#FFD1D1D6", light.SegmentIndicatorBorder.ToString());
+        TestAssert.Equal("#FFCEC9BD", light.SegmentIndicatorBorder.ToString());
     }
 
     private static void WindowMouseTabNavigationClearsAutomaticToggleFocus()
@@ -292,8 +290,8 @@ public static class SettingsWindowOptionTests
     {
         var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
 
-        TestAssert.True(xaml.Contains("<RowDefinition Height=\"48\"/>", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("Margin=\"24,12,24,0\"", StringComparison.Ordinal));
+        TestAssert.Contains("Property=\"TabStripPlacement\" Value=\"Left\"", xaml);
+        TestAssert.Contains("SelectedItem.Header, ElementName=SettingsTabs", xaml);
     }
 
     private static void WindowRemovesClippedOuterFrame()
@@ -325,7 +323,7 @@ public static class SettingsWindowOptionTests
     {
         var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
 
-        TestAssert.True(xaml.Contains("<Grid Width=\"42\" Height=\"36\" Margin=\"0,0,18,0\">", StringComparison.Ordinal));
+        TestAssert.Contains("RenderOptions.BitmapScalingMode=\"HighQuality\"", xaml);
         TestAssert.True(xaml.Contains("Margin=\"0,0,10,0\"", StringComparison.Ordinal));
         TestAssert.False(xaml.Contains("Margin=\"0,0,6,0\"", StringComparison.Ordinal));
         TestAssert.False(xaml.Contains("Margin=\"0,1,9,0\"", StringComparison.Ordinal));
@@ -345,8 +343,8 @@ public static class SettingsWindowOptionTests
         TestAssert.True(code.Contains("SetResourceReference(Border.BorderBrushProperty, \"Settings.KeycapBorderBrush\")", StringComparison.Ordinal));
         TestAssert.True(code.Contains("SetResourceReference(TextBlock.ForegroundProperty, \"Settings.TextMutedBrush\")", StringComparison.Ordinal));
         TestAssert.False(code.Contains("FindResource(\"Settings.KeycapBrush\")", StringComparison.Ordinal));
-        TestAssert.Equal("#FFE5E5EA", light.KeycapShell.ToString());
-        TestAssert.Equal("#FFF2F2F7", light.Keycap.ToString());
+        TestAssert.Equal("#FFE6E2D8", light.KeycapShell.ToString());
+        TestAssert.Equal("#FFF5F2EB", light.Keycap.ToString());
     }
 
     private static void HotkeyRecordingCanBeCancelled()
@@ -380,52 +378,26 @@ public static class SettingsWindowOptionTests
         TestAssert.False(xaml.Contains("Style=\"{StaticResource Toggle.Switch}\"", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("{DynamicResource Settings.ToggleTrackBrush}", StringComparison.Ordinal));
         TestAssert.True(xaml.Contains("{DynamicResource Settings.SliderTrackBrush}", StringComparison.Ordinal));
-        TestAssert.Equal("#FFE5E5EA", light.ToggleTrack.ToString());
-        TestAssert.Equal("#FFC7C7CC", light.SliderTrack.ToString());
+        TestAssert.Equal("#FFDAD6CC", light.ToggleTrack.ToString());
+        TestAssert.Equal("#FFC7C2B6", light.SliderTrack.ToString());
     }
 
-    private static void WindowUsesManualModelInputAndEditablePrompt()
+    private static void WindowUsesSelectedTranslationService()
     {
         var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
         var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml.cs"));
+        var start = xaml.IndexOf("<TabItem Header=\"翻译\">", StringComparison.Ordinal);
+        var end = xaml.IndexOf("<TabItem Header=\"外观\">", start, StringComparison.Ordinal);
+        var page = xaml[start..end];
 
-        TestAssert.False(xaml.Contains("x:Name=\"ProviderCombo\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"TransmartModelText\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"OpenAiModelText\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"OpenAiForTranslationCheck\"", StringComparison.Ordinal));
-        TestAssert.False(xaml.Contains("x:Name=\"ModelCombo\"", StringComparison.Ordinal));
-        TestAssert.False(xaml.Contains("x:Name=\"RefreshModelsButton\"", StringComparison.Ordinal));
-        TestAssert.False(xaml.Contains("Click=\"RefreshModels_Click\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"PromptText\"", StringComparison.Ordinal));
-        TestAssert.False(xaml.Contains("目标语言", StringComparison.Ordinal));
-        TestAssert.False(code.Contains("ListModelsAsync", StringComparison.Ordinal));
-        TestAssert.False(code.Contains("RefreshModelsButton", StringComparison.Ordinal));
-    }
-
-    private static void WindowIncludesExplanationPreferenceEditor()
-    {
-        var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
-        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml.cs"));
-
-        TestAssert.True(xaml.Contains("x:Name=\"ExplanationPreferenceText\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("解释个性化偏好", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("settings.Translation.ExplanationPreference", StringComparison.Ordinal));
-    }
-
-    private static void WindowUsesDualTranslationChannels()
-    {
-        var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
-        var code = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml.cs"));
-
-        TestAssert.True(xaml.Contains("AI 翻译", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("AI 解释", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"TransmartBaseUrlText\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"OpenAiBaseUrlText\"", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("x:Name=\"OpenAiForTranslationCheck\"", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("settings.Api.UseOpenAiForTranslation", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("settings.Api.Provider = \"OpenAI\";", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("settings.Api.Provider = \"Transmart\";", StringComparison.Ordinal));
-        TestAssert.True(code.Contains("UpdateApiHintText()", StringComparison.Ordinal));
+        TestAssert.Contains("SelectionChanged=\"ProviderList_SelectionChanged\"", page);
+        TestAssert.Contains("x:Name=\"TrialResultText\"", page);
+        TestAssert.Contains("x:Name=\"MaxCharsText\"", page);
+        TestAssert.Equal(1, CountOccurrences(page, "<TextBox "));
+        TestAssert.False(page.Contains("<PasswordBox", StringComparison.Ordinal));
+        TestAssert.Contains("settings.Api.Provider = provider.Value;", code);
+        TestAssert.Contains("await _translationService.TestConnectionAsync(", code);
+        TestAssert.Contains("{result.TranslatedText}", code);
     }
 
     private static void WindowUsesCloseOnlyTitleActionAndAlignedApiTestButton()
@@ -493,7 +465,7 @@ public static class SettingsWindowOptionTests
         var xaml = File.ReadAllText(FindRepoFile("src/Hermes.Windows/Shell/SettingsWindow.xaml"));
 
         TestAssert.False(xaml.Contains("Data=\"M 9 2 C 11 2", StringComparison.Ordinal));
-        TestAssert.True(xaml.Contains("M320 784c26.5 0 48 21.5 48 48", StringComparison.Ordinal));
+        TestAssert.Equal(2, CountOccurrences(xaml, "M320 784c26.5 0 48 21.5 48 48"));
         TestAssert.True(xaml.Contains("Synced from src/Hermes.Windows/Resources/Icons/FloatingButtonLight.svg and FloatingButtonDark.svg", StringComparison.Ordinal));
     }
 

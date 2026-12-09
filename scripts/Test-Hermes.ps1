@@ -1,6 +1,7 @@
 param(
     [switch]$UseLocalProxy,
-    [string]$ProxyUrl = "http://127.0.0.1:7890"
+    [string]$ProxyUrl = "http://127.0.0.1:7890",
+    [switch]$LiveTranslation
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,6 +12,11 @@ if ($LASTEXITCODE -ne 0) {
 
 $dotnetExe = $Global:HermesDotnetExe
 $testDll = Join-Path $Global:HermesBuildOutputRoot "Debug\net10.0-windows\Hermes.Tests.dll"
+
+if ($LiveTranslation) {
+    & $dotnetExe $testDll --live-translation
+    exit $LASTEXITCODE
+}
 
 & $dotnetExe $testDll
 exit $LASTEXITCODE

@@ -23,7 +23,7 @@ public partial class TrayNotificationWindow : Window
 
         _dismissTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.6) };
         _dismissTimer.Tick += (_, _) => FadeOutAndClose();
-        AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(Notification_MouseLeftButtonUp), true);
+        RootBorder.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(Notification_MouseLeftButtonUp), true);
     }
 
     public event EventHandler? SettingsRequested;
@@ -34,6 +34,7 @@ public partial class TrayNotificationWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         var style = NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64();
         NativeMethods.SetWindowLongPtr(hwnd, -20, new IntPtr(style | NativeMethods.WsExNoActivate | NativeMethods.WsExToolWindow));
+        TraySurfaceHitTest.Attach(hwnd, RootBorder);
     }
 
     protected override void OnContentRendered(EventArgs e)
@@ -81,8 +82,8 @@ public partial class TrayNotificationWindow : Window
         var size = DpiAwareScreen.ToPhysicalSize(ActualWidth, ActualHeight, anchor);
         DpiAwareScreen.SetWindowPositionPhysical(
             this,
-            area.Right - size.Width - (18 * scale.ScaleX),
-            area.Bottom - size.Height - (18 * scale.ScaleY));
+            area.Right - size.Width - ((18 - RootBorder.Margin.Right) * scale.ScaleX),
+            area.Bottom - size.Height - ((18 - RootBorder.Margin.Bottom) * scale.ScaleY));
     }
 
     private void AnimateIn()

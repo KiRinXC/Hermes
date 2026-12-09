@@ -72,13 +72,15 @@ public sealed class ForegroundWindowService
         try
         {
             var element = AutomationElement.FocusedElement;
-            return element?.Current.IsPassword == true;
+            return IsSensitiveElement(element?.Current.IsPassword);
         }
         catch
         {
-            return false;
+            return IsSensitiveElement(null);
         }
     }
+
+    internal static bool IsSensitiveElement(bool? isPassword) => isPassword != false;
 
     public Task<bool> IsFocusedElementSensitiveAsync(CancellationToken cancellationToken = default)
     {

@@ -1,5 +1,4 @@
 using Hermes.Windows.Settings;
-using Hermes.Windows.Translation;
 
 namespace Hermes.Windows.Selection;
 
@@ -30,12 +29,11 @@ public sealed class SelectionCandidateService
         int releaseY,
         DateTimeOffset startedAt,
         DateTimeOffset releasedAt,
-        TranslationMode mode,
-        bool ctrlDownAtStart,
-        bool ctrlHeldDuringDrag,
-        bool ctrlDownAtRelease)
+        bool altDownAtStart,
+        bool altHeldDuringDrag,
+        bool altDownAtRelease)
     {
-        if (ShouldIgnoreBeforeEvaluation(ctrlDownAtStart, ctrlHeldDuringDrag, ctrlDownAtRelease))
+        if (ShouldIgnoreBeforeEvaluation(altDownAtStart, altHeldDuringDrag, altDownAtRelease))
         {
             return SelectionCandidateDecision.Reject("modifier-not-held");
         }
@@ -49,10 +47,9 @@ public sealed class SelectionCandidateService
             startedAt,
             releasedAt,
             foreground,
-            mode,
-            ctrlDownAtStart,
-            ctrlHeldDuringDrag,
-            ctrlDownAtRelease);
+            altDownAtStart,
+            altHeldDuringDrag,
+            altDownAtRelease);
         var decision = EvaluateGesture(
             input,
             _settingsService.Current,
@@ -68,9 +65,9 @@ public sealed class SelectionCandidateService
         return decision;
     }
 
-    internal static bool ShouldIgnoreBeforeEvaluation(bool ctrlDownAtStart, bool ctrlHeldDuringDrag, bool ctrlDownAtRelease)
+    internal static bool ShouldIgnoreBeforeEvaluation(bool altDownAtStart, bool altHeldDuringDrag, bool altDownAtRelease)
     {
-        return !ctrlDownAtStart;
+        return !altDownAtStart;
     }
 
     public static bool IsExpired(SelectionCandidate candidate, DateTimeOffset? now = null)
@@ -93,7 +90,7 @@ public sealed class SelectionCandidateService
             return SelectionCandidateDecision.Reject("foreground-app-excluded");
         }
 
-        if (!input.CtrlDownAtStart)
+        if (!input.AltDownAtStart)
         {
             return SelectionCandidateDecision.Reject("modifier-not-held");
         }
@@ -117,7 +114,6 @@ public sealed class SelectionCandidateService
             input.DragDistance,
             input.DragDuration,
             input.ForegroundWindow,
-            input.Mode,
             Confidence: confidence);
 
         return SelectionCandidateDecision.Accept(candidate, "gesture-confidence");

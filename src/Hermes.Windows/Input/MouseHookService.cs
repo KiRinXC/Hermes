@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Hermes.Windows.Infrastructure;
-using Hermes.Windows.Translation;
 
 namespace Hermes.Windows.Input;
 
@@ -14,13 +13,10 @@ public sealed class MouseHookService : IDisposable
     private IntPtr _hookHandle;
     private NativeMethods.POINT _downPoint;
     private DateTimeOffset _downAt;
-    private long _downMessageTimeMs;
     private bool _isLeftDown;
     private bool _hasMoved;
-    private bool _ctrlDownAtStart;
-    private bool _ctrlHeldDuringDrag;
-    private bool _hasActiveMode;
-    private TranslationMode _gestureMode = TranslationMode.Translate;
+    private bool _altDownAtStart;
+    private bool _altHeldDuringDrag;
 
     public MouseHookService(AppLogger logger)
     {
@@ -88,12 +84,12 @@ public sealed class MouseHookService : IDisposable
         {
             case NativeMethods.WmLButtonDown:
                 _downAt = DateTimeOffset.Now;
-                _downMessageTimeMs = messageTimeMs;
-                _hasActiveMode = TryResolveGestureModeAtSelectionStart(_downMessageTimeMs, allowCurrentStateFallback: true, out _gestureMode);
-                _ctrlDownAtStart = _hasActiveMode;
-                _isLeftDown = ShouldTrackSelectionGesture(_ctrlDownAtStart);
+                _altDownAtStart = ShouldAcceptModifierAtSelectionStart(
+                    KeyboardModifierState.IsAltPhysicallyDown(),
+                    KeyboardModifierState.WasAltDownAt(messageTimeMs, ModifierStartTolerance));
+                _isLeftDown = ShouldTrackSelectionGesture(_altDownAtStart);
                 _hasMoved = false;
-                _ctrlHeldDuringDrag = _ctrlDownAtStart;
+                _altHeldDuringDrag = _altDownAtStart;
                 _downPoint = point;
                 UserActivity?.Invoke(this, new MouseActivityEventArgs(point.X, point.Y, message));
                 break;
@@ -106,9 +102,9 @@ public sealed class MouseHookService : IDisposable
                 break;
             case NativeMethods.WmLButtonUp:
                 var completedSelectionGesture = false;
-                var modifierDownAtRelease = _hasActiveMode && IsGestureModifierHeld(_gestureMode);
+                var modifierDownAtRelease = _altDownAtStart && KeyboardModifierState.IsAltDown();
 
-                if (_isLeftDown && _hasMoved && ShouldEmitSelectionGesture(_ctrlDownAtStart, _ctrlHeldDuringDrag, modifierDownAtRelease))
+                if (_isLeftDown && _hasMoved && ShouldEmitSelectionGesture(_altDownAtStart, _altHeldDuringDrag, modifierDownAtRelease))
                 {
                     completedSelectionGesture = true;
                     SelectionGestureCompleted?.Invoke(
@@ -120,16 +116,14 @@ public sealed class MouseHookService : IDisposable
                             point.Y,
                             _downAt,
                             DateTimeOffset.Now,
-                            _gestureMode,
-                            _ctrlDownAtStart,
-                            _ctrlHeldDuringDrag,
+                            _altDownAtStart,
+                            _altHeldDuringDrag,
                             modifierDownAtRelease));
                 }
 
                 _isLeftDown = false;
-                _ctrlDownAtStart = false;
-                _ctrlHeldDuringDrag = false;
-                _hasActiveMode = false;
+                _altDownAtStart = false;
+                _altHeldDuringDrag = false;
                 if (!completedSelectionGesture)
                 {
                     UserActivity?.Invoke(this, new MouseActivityEventArgs(point.X, point.Y, message));
@@ -143,31 +137,6 @@ public sealed class MouseHookService : IDisposable
         }
     }
 
-    private static bool TryResolveGestureMode(bool ctrlDown, bool altDown, out TranslationMode mode)
-    {
-        if (ctrlDown)
-        {
-            mode = TranslationMode.Translate;
-            return true;
-        }
-
-        if (altDown)
-        {
-            mode = TranslationMode.Explain;
-            return true;
-        }
-
-        mode = TranslationMode.Translate;
-        return false;
-    }
-
-    private static bool IsGestureModifierHeld(TranslationMode mode)
-    {
-        return mode == TranslationMode.Explain
-            ? KeyboardModifierState.IsAltDown()
-            : KeyboardModifierState.IsCtrlDown();
-    }
-
     private static double Distance(NativeMethods.POINT a, NativeMethods.POINT b)
     {
         var dx = a.X - b.X;
@@ -175,41 +144,19 @@ public sealed class MouseHookService : IDisposable
         return Math.Sqrt(dx * dx + dy * dy);
     }
 
-    internal static bool ShouldTrackSelectionGesture(bool ctrlDownAtStart)
+    internal static bool ShouldTrackSelectionGesture(bool altDownAtStart)
     {
-        return ctrlDownAtStart;
+        return altDownAtStart;
     }
 
-    internal static bool ShouldEmitSelectionGesture(bool ctrlDownAtStart, bool ctrlHeldDuringDrag, bool ctrlDownAtRelease)
+    internal static bool ShouldEmitSelectionGesture(bool altDownAtStart, bool altHeldDuringDrag, bool altDownAtRelease)
     {
-        return ctrlDownAtStart;
+        return altDownAtStart;
     }
 
     internal static bool IsModifierTimingCompatible(DateTimeOffset mouseDownAt, DateTimeOffset modifierDownAt)
     {
         return modifierDownAt <= mouseDownAt;
-    }
-
-    private static bool TryResolveGestureModeAtSelectionStart(long mouseDownMessageTimeMs, bool allowCurrentStateFallback, out TranslationMode mode)
-    {
-        if (ShouldAcceptModifierAtSelectionStart(
-                KeyboardModifierState.IsCtrlPhysicallyDown(),
-                KeyboardModifierState.WasCtrlDownAt(mouseDownMessageTimeMs, ModifierStartTolerance, allowCurrentStateFallback)))
-        {
-            mode = TranslationMode.Translate;
-            return true;
-        }
-
-        if (ShouldAcceptModifierAtSelectionStart(
-                KeyboardModifierState.IsAltPhysicallyDown(),
-                KeyboardModifierState.WasAltDownAt(mouseDownMessageTimeMs, ModifierStartTolerance, allowCurrentStateFallback)))
-        {
-            mode = TranslationMode.Explain;
-            return true;
-        }
-
-        mode = TranslationMode.Translate;
-        return false;
     }
 
     internal static bool ShouldAcceptModifierAtSelectionStart(bool physicallyDown, bool trackedDownAtMouseDown)
@@ -243,10 +190,9 @@ public sealed class MousePointEventArgs : EventArgs
         int y,
         DateTimeOffset startedAt,
         DateTimeOffset releasedAt,
-        TranslationMode mode,
-        bool ctrlDownAtStart,
-        bool ctrlHeldDuringDrag,
-        bool ctrlDownAtRelease)
+        bool altDownAtStart,
+        bool altHeldDuringDrag,
+        bool altDownAtRelease)
     {
         StartX = startX;
         StartY = startY;
@@ -254,10 +200,9 @@ public sealed class MousePointEventArgs : EventArgs
         Y = y;
         StartedAt = startedAt;
         ReleasedAt = releasedAt;
-        Mode = mode;
-        CtrlDownAtStart = ctrlDownAtStart;
-        CtrlHeldDuringDrag = ctrlHeldDuringDrag;
-        CtrlDownAtRelease = ctrlDownAtRelease;
+        AltDownAtStart = altDownAtStart;
+        AltHeldDuringDrag = altHeldDuringDrag;
+        AltDownAtRelease = altDownAtRelease;
     }
 
     public int StartX { get; }
@@ -272,11 +217,9 @@ public sealed class MousePointEventArgs : EventArgs
 
     public DateTimeOffset ReleasedAt { get; }
 
-    public TranslationMode Mode { get; }
+    public bool AltDownAtStart { get; }
 
-    public bool CtrlDownAtStart { get; }
+    public bool AltHeldDuringDrag { get; }
 
-    public bool CtrlHeldDuringDrag { get; }
-
-    public bool CtrlDownAtRelease { get; }
+    public bool AltDownAtRelease { get; }
 }

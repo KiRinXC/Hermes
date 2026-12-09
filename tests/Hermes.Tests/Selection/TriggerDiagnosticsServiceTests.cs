@@ -12,7 +12,7 @@ public static class TriggerDiagnosticsServiceTests
     private static void ClearsTriggerDiagnostics()
     {
         var diagnostics = new TriggerDiagnosticsService();
-        diagnostics.Record("mouse-selection", "suppressed", foreground: null, "ctrl-not-held");
+        diagnostics.Record("mouse-selection", "suppressed", foreground: null, "alt-not-held");
 
         TestAssert.Equal(1, diagnostics.GetRecent().Count);
 

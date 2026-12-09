@@ -1,5 +1,3 @@
-using Hermes.Windows.Translation;
-
 namespace Hermes.Windows.Selection;
 
 public sealed record SelectionCandidate(
@@ -10,7 +8,6 @@ public sealed record SelectionCandidate(
     double DragDistance,
     TimeSpan DragDuration,
     ForegroundWindowInfo? ForegroundWindow,
-    TranslationMode Mode,
     double Confidence);
 
 public sealed record SelectionCandidateInput(
@@ -21,10 +18,9 @@ public sealed record SelectionCandidateInput(
     DateTimeOffset StartedAt,
     DateTimeOffset ReleasedAt,
     ForegroundWindowInfo? ForegroundWindow,
-    TranslationMode Mode,
-    bool CtrlDownAtStart,
-    bool CtrlHeldDuringDrag,
-    bool CtrlDownAtRelease)
+    bool AltDownAtStart,
+    bool AltHeldDuringDrag,
+    bool AltDownAtRelease)
 {
     public double DragDistance
     {

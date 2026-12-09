@@ -57,7 +57,7 @@ Hermes
 - 启用单实例守卫，重复启动时激活已有实例。
 - 首实例创建 `%LOCALAPPDATA%\KiRinXC\Hermes\` 数据目录，并把旧 `%LOCALAPPDATA%\Hermes\` 程序目录中的设置、密钥、历史与内置应用档案迁移出去。
 - 加载设置并应用主题。
-- 初始化 DPAPI 密钥存储、日志、历史、翻译服务、选区服务、悬浮层服务。
+- 初始化日志、历史、翻译服务、选区服务、悬浮层服务。
 - 创建 `AppRegistry` 并注册内置 `codex-auth-switch-sync` 应用；应用服务仍由组合根显式装配。
 - 由 `Program.cs` 在 WPF 初始化前执行 Velopack 启动钩子，但不自动套用待处理更新；组合根随后启动只负责检查与提醒的后台更新监视器。
 - 注册托盘菜单，并在启动通知显示后延迟注册全局快捷键、键盘 hook 和鼠标 hook，降低应用刚启动时 UI 线程忙碌造成的鼠标卡顿。
@@ -82,7 +82,7 @@ SelectionOrchestrator
   ├─ 先读 UI Automation 选区
   └─ 失败后使用受控剪贴板兜底
   ↓
-ProviderRoutingTranslationService 按设置路由到 Transmart 或 OpenAI
+ProviderRoutingTranslationService 按设置路由到已验证的匿名网页翻译服务
   ↓
 OverlayManager 显示翻译卡片并逐段追加译文
 ```
@@ -92,7 +92,7 @@ OverlayManager 显示翻译卡片并逐段追加译文
 ### 鼠标划词悬浮按钮
 
 ```text
-用户先按住 Ctrl 或 Alt，再拖选文本
+用户先按住 Alt，再拖选文本
   ↓
 MouseHookService 捕捉选择手势完成
   ↓
@@ -103,13 +103,12 @@ OverlayManager 显示悬浮按钮
 用户点击按钮
   ↓
 TranslationCoordinator
-  ├─ Ctrl 手势: 翻译候选文本
-  └─ Alt 手势: 解释候选术语
+  └─ 翻译候选文本
   ↓
 TranslationPopupWindow 显示结果
 ```
 
-被动鼠标路径不执行 UI Automation 正文读取、剪贴板读取或受控复制，且普通拖选不会进入候选判断或触发诊断记录；只有在鼠标按下前已经长按 Ctrl 或 Alt，并且鼠标按下那一刻仍处于按住状态的拖选，才会继续评估悬浮按钮。鼠标按下后再按 Ctrl/Alt 不会补判为有效手势；一旦起手合法，鼠标和键盘的松开顺序不影响结果。实现上以低级鼠标消息的按下时间为准，同时要求 `GetAsyncKeyState` 确认修饰键当前真实按下，并由低级键盘 hook 的按下-释放时间线确认该状态；仅有遗留的 hook 缓存不能触发普通划词。鼠标释放后只根据手势、前台窗口和释放坐标创建不含正文的候选并显示按钮；用户点击按钮后，才检查敏感控件并走显式触发路径（UI Automation + 受控剪贴板兜底）读取文本。由于被动阶段不再读取选区矩形，悬浮按钮和由它打开的加载卡片先显示在鼠标释放位置附近；快捷键直接触发的卡片仍可使用显式读取返回的选区矩形。这样可以彻底避免后台划词检测与正常复制粘贴争用。
+被动鼠标路径不执行 UI Automation 正文读取、剪贴板读取或受控复制，且普通拖选不会进入候选判断或触发诊断记录；只有在鼠标按下前已经长按 Alt，并且鼠标按下那一刻仍处于按住状态的拖选，才会继续评估悬浮按钮。鼠标按下后再按 Alt 不会补判为有效手势；一旦起手合法，鼠标和键盘的松开顺序不影响结果。实现上以低级鼠标消息的按下时间为准，同时要求 `GetAsyncKeyState` 确认修饰键当前真实按下，并由低级键盘 hook 的按下-释放时间线确认该状态；仅有遗留的 hook 缓存不能触发普通划词。鼠标释放后只根据手势、前台窗口和释放坐标创建不含正文的候选并显示按钮；用户点击按钮后，才检查敏感控件并走显式触发路径（UI Automation + 受控剪贴板兜底）读取文本。由于被动阶段不再读取选区矩形，悬浮按钮和由它打开的加载卡片先显示在鼠标释放位置附近；快捷键直接触发的卡片仍可使用显式读取返回的选区矩形。这样可以彻底避免后台划词检测与正常复制粘贴争用。
 
 ### 剪贴板翻译
 
@@ -118,6 +117,8 @@ TranslationPopupWindow 显示结果
   ↓
 选择翻译剪贴板
   ↓
+SelectionOrchestrator 先检查敏感应用、密码控件及前台窗口一致性
+  ↓
 ClipboardSelectionProvider 读取当前剪贴板文本
   ↓
 文本校验通过后翻译
@@ -125,7 +126,7 @@ ClipboardSelectionProvider 读取当前剪贴板文本
 显示翻译卡片
 ```
 
-这是 UI Automation 和选区识别失败时的兜底路径。
+这是 UI Automation 和选区识别失败时的兜底路径。剪贴板翻译与快捷键/悬浮按钮共用敏感应用和密码控件保护；UI Automation 无法确认当前控件安全，或检查期间前台窗口发生变化时，Hermes 会拒绝读取并发送剪贴板内容。
 
 显式选区读取的受控复制不会直接信任剪贴板当前文本。Hermes 会先记住候选产生时的前台窗口，在复制前再次核对窗口句柄；随后暂存原剪贴板、写入 Hermes 私有探针、发送 `Ctrl+C`，并在最多 350ms 内等待剪贴板序列号变化且探针被新数据替换。只有满足这些条件的新文本才会进入翻译，超时、窗口变化或复制无文本都会明确失败，最后统一恢复原剪贴板。该协议避免悬浮按钮误读其他窗口或把此前复制的残留文本当成本次选区。
 
@@ -166,7 +167,7 @@ Hermes 启动 8 秒后从 GitHub Releases 检查 stable win feed
 Hermes 自动退出，应用新版本并自动重新打开
 ```
 
-正式发行版启动后自动检查，之后每六小时检查一次；后台流程只改变可见状态并最多对同一版本提醒一次，绝不自行下载、安装或重启。常规页的软件更新卡右侧使用与“测试连接”一致的次级按钮：默认“检查更新”，检查中禁用并显示环形状态，最新版在左侧显示“当前已是最新版本”，失败时按钮变为“重新检查”。发现版本后，左侧显示目标版本，右侧同一位置切换为唯一蓝色主按钮“更新”；点击该按钮即为最终确认，不再打开弹窗或第二层确认。随后先走统一设置保存流程，保存失败则终止更新；下载期间按钮显示百分比，不使用横向进度条，并尊重 Windows 减少动画设置。下载完成后 Velopack 退出 Hermes、应用更新并自动启动新版本。Debug 和普通 `dotnet publish` 的 manual-test 文件夹不属于 Velopack 安装上下文，界面只显示当前版本，不暴露安装实现限制。更新源固定为公开仓库 `KiRinXC/Hermes` 的稳定 GitHub Releases。
+正式发行版启动后自动检查，之后每六小时检查一次；后台流程只改变可见状态并最多对同一版本提醒一次，绝不自行下载、安装或重启。常规页的软件更新卡右侧使用与“测试连接”一致的次级按钮：默认“检查更新”，检查中禁用并显示环形状态，最新版在左侧显示“当前已是最新版本”，失败时按钮变为“重新检查”。发现版本后，左侧显示目标版本，右侧同一位置切换为唯一主按钮“更新”；点击该按钮即为最终确认，不再打开弹窗或第二层确认。随后先走统一设置保存流程，保存失败则终止更新；下载期间按钮显示百分比，不使用横向进度条，并尊重 Windows 减少动画设置。下载完成后 Velopack 退出 Hermes、应用更新并自动启动新版本。Debug 和普通 `dotnet publish` 的 manual-test 文件夹不属于 Velopack 安装上下文，界面只显示当前版本，不暴露安装实现限制。更新源固定为公开仓库 `KiRinXC/Hermes` 的稳定 GitHub Releases。
 
 ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整 `auth.json`。API 配置采用完整档案编辑：用户直接粘贴或修改中转站提供的两份文件内容，Hermes 要求 `config.toml` 根配置显式包含 `model_provider`，除此之外不改写模型、推理等级、地址、Provider 定义或其他字段；`auth.json` 接受任意非空 API 凭据对象，但拒绝 ChatGPT token 档案。切换时遵循 Codex 配置层的递归合并语义：当前用户配置作为基础，目标模板中的同路径标量/数组整体替换、表递归合并、新键加入，目标没有的 MCP、插件、项目、Feature 和其他配置继续保留。`model_provider` 始终以目标模板为准；目标未声明的旧认证路由项（例如 `forced_login_method`、`openai_base_url`）会清除，防止跨登录方式串用。当前档案只刷新 auth，不再把合并后的完整 config 反存成 Profile，避免旧 MCP/插件快照在下一轮切换时回灌。再次编辑时回填档案 config，并将 DPAPI 档案中的 auth 仅在本次编辑会话内解密回显；编辑框禁用撤销历史，并在统一保存、返回应用列表或关闭设置窗口时清空。配置编辑通过 `ISettingsSaveParticipant` 接入设置窗口右下角统一保存：若当前为 API，保存前要求 Codex 客户端退出，然后先备份活动 config/auth 和旧 API Profile，以活动 config 为基础合并新模板、整体更新 auth、对齐会话 Provider，任一步失败都恢复活动文件和旧 Profile；若当前不是 API，则只更新加密档案，留待下次切换。Provider 标识在 rollout、状态统计和 SQLite 同步中始终按大小写严格匹配；SQLite 查询显式使用 `BINARY`，不依赖数据库列的默认排序规则。同步不复制或上传完整会话内容，而是修正同一 `%CODEX_HOME%` 中的本地 Provider 元数据。权威状态库只从配置的 `sqlite_home/state_5.sqlite`、`sqlite/state_5.sqlite`、根目录 `state_5.sqlite` 中择优选择，明确不修改 `codex-dev.db` 一类辅助目录。状态页在同一次 rollout 首行扫描中按常规会话、内部子代理与已归档三类展示会话构成；无法解析的活动记录计入本地总数但不额外显示加法说明，不读取会话正文。
 
@@ -176,9 +177,9 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 `Shell/SettingsWindow` 是设置入口，负责 API、翻译、触发、UI、隐私、内置应用、开机启动等配置的展示和保存。设置窗口由托盘菜单或翻译卡片中的设置动作打开。
 
-当前设置窗口默认 `800 × 600`，采用无边框 WPF 壳，窗口内部按 Header、Body、Footer 三段式组织。Header 包含紧凑品牌区、可点击录制的快捷键键帽和五个文字页签，固定顺序为“常规、翻译、外观、高级、应用”；隐私设置作为常规行为的一部分并入“常规”，应用中心位于最右侧。页签与应用图标保持更舒展的垂直间距，外层壳体不再使用会被透明窗口裁切成黑框的外边距阴影。Body 使用圆角分组卡片承载常规与隐私、翻译、外观、高级诊断和应用；页签已明确主题且页面只有单一卡片时，不再重复设置同义卡片标题。辅助小字仅用于动态状态、错误恢复、隐私边界和非直观行为，不复述已经清晰的控件名称；OpenAI 翻译通道改用可见开关标签表达，必要状态继续在字段附近动态反馈。Footer 固定放置保存和状态反馈。设置窗口文字层级以 Regular/Medium 为主，不使用 Bold/SemiBold 作为常规 UI 字重。窗口打开时执行淡入与缩放动效；为保证透明无边框窗口四角干净，设置窗不再启用矩形 DWM/Mica 背景，而由本地壳体背景和运行时圆角裁剪承载视觉外观。虽然窗口视觉上保持无边框，但边缘和四角通过 `WM_NCHITTEST` 恢复原生拖拽缩放手感，用户调整后的宽高会自动写入设置并作为下次默认尺寸。
+设置窗口默认 800 × 520 DIP，最小高度 460 DIP。升级时将旧配置中较大的高度一次性收至 520 DIP，沿用已有宽度；之后手动调整的尺寸继续记忆。顶部显示品牌和快捷键，左侧导航切换常规、翻译、外观、高级与应用，右侧显示所选页面，底部保留状态和保存操作。
 
-设置页控件已从传统表单升级为更轻量的交互形态：布尔项使用设置页本地 ToggleSwitch，外观规格使用 Slider，主题使用分段选择器，API Key 支持显示/隐藏，右上角键帽按钮支持录制组合键。主题分段选择器的轨道、选中胶囊和描边都使用本地动态主题资源，浅色模式下以灰色轨道、白色选中胶囊和细描边明确当前选项。鼠标点击页签切换设置分区后，会在内容加载完成时清掉 WPF 自动落到第一个开关上的焦点，避免页面首个 ToggleSwitch 出现误导性的蓝色焦点框；键盘导航路径仍保留可见焦点。键帽按钮整体背景和代码生成的单个键帽都使用动态主题资源，浅色模式下会立即切换为浅灰外壳和浅色键帽；进入录制后再次点击按钮、点击窗口其它区域或按 Esc 会取消录制并清掉蓝色焦点框，录制过程不再写入 Footer 状态提示。测试连接作为 API 凭据上下文动作放在 API Key 行右侧，清空历史作为高级诊断上下文动作放在高级页内。翻译页的模型字段保持为手动输入框，避免模型选择控件在紧凑布局中截断；目标语言固定为中文，不再在设置页展示。翻译页还提供可编辑的系统 Prompt，空白时回退到默认英文到简体中文翻译提示词。外观页提供“气球样式”下拉项、“图标大小”五点横向选择器和“浮窗字号”五点横向选择器：图标大小从左到右对应超小到超大，两端使用透明背景的真实悬浮按钮图标预览尺度，并随当前浅色/深色主题切换 light/dark 图标；浮窗字号从左到右对应五档真实字号，两端用固定画布的矢量 `A` 图标直接显示最小和最大字号，避免字体基线影响端点对齐；两个五点控件共用对齐后的轨道几何，不再显示额外档位文字。外观页不再提供翻译卡片默认宽高控件，卡片尺寸由用户直接拉伸卡片后自动记忆。设置窗口内置本地 TextBox、PasswordBox、ComboBox、ComboBoxItem、FooterButton、Tab、ToggleSwitch、Slider 和滚动条样式，避免设置页回落到原生控件质感。`SettingsWindowOptions` 用于分离设置项显示文案和持久化值，避免中文高级文案写入配置文件。`SettingsWindowThemePalettes` 负责设置窗口自身的浅色/深色调色板，外观页切换主题时会替换本地 brush 资源；设置窗口样式使用 DynamicResource 引用这些 brush，因此浅色/深色/跟随系统会立即作用于设置窗口自身。浅色主题下开关关闭轨道、滑块未选轨道、滚动条滑块和快捷键键帽使用可读灰阶，避免黑色控件在浅色面板中过重或不可见。
+设置页控件已从传统表单升级为更轻量的交互形态：布尔项使用设置页本地 ToggleSwitch，外观规格使用 Slider，主题使用分段选择器，右上角键帽按钮支持录制组合键。主题分段选择器的轨道、选中胶囊和描边都使用本地动态主题资源，浅色模式下以暖灰色轨道、白色选中胶囊和细描边明确当前选项。鼠标点击页签切换设置分区后，会在内容加载完成时清掉 WPF 自动落到第一个开关上的焦点，避免页面首个 ToggleSwitch 出现误导性的强调色焦点框；键盘导航路径仍保留可见焦点。键帽按钮整体背景和代码生成的单个键帽都使用动态主题资源，浅色模式下会立即切换为浅灰外壳和浅色键帽；进入录制后再次点击按钮、点击窗口其它区域或按 Esc 会取消录制并清掉强调色焦点框，录制过程不再写入 Footer 状态提示。测试连接使用当前选中的翻译服务，清空历史作为高级诊断上下文动作放在高级页内。翻译页显示网页服务和实际测试译文，英译简中。外观页提供“气球样式”下拉项、“图标大小”五点横向选择器和“浮窗字号”五点横向选择器：图标大小从左到右对应超小到超大，两端使用透明背景的真实悬浮按钮图标预览尺度，并随当前浅色/深色主题切换 light/dark 图标；浮窗字号从左到右对应五档真实字号，两端用固定画布的矢量 `A` 图标直接显示最小和最大字号，避免字体基线影响端点对齐；两个五点控件共用对齐后的轨道几何，不再显示额外档位文字。外观页不再提供翻译卡片默认宽高控件，卡片尺寸由用户直接拉伸卡片后自动记忆。设置窗口内置本地 TextBox、PasswordBox、ComboBox、ComboBoxItem、FooterButton、Tab、ToggleSwitch、Slider 和滚动条样式，避免设置页回落到原生控件质感。`SettingsWindowOptions` 用于分离设置项显示文案和持久化值，避免中文高级文案写入配置文件。`SettingsWindowThemePalettes` 负责设置窗口自身的浅色/深色调色板，外观页切换主题时会替换本地 brush 资源；设置窗口样式使用 DynamicResource 引用这些 brush，因此浅色/深色/跟随系统会立即作用于设置窗口自身。浅色主题下开关关闭轨道、滑块未选轨道、滚动条滑块和快捷键键帽使用可读灰阶，避免黑色控件在浅色面板中过重或不可见。
 
 浮窗字号当前提供 `12 / 14 / 16 / 18 / 20` 五档，默认值为 `16`；`TranslationPopupWindow` 会将设置值限制在 12 到 20 之间，并同时应用到译文正文和原文预览。
 
@@ -190,11 +191,13 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 ### Tray
 
+通知和托盘菜单将面板宽度与透明窗口宽度分开计算。窗口按面板和四周的阴影留白确定尺寸，定位时扣除留白，投影范围落在透明窗口内。译文卡沿用贴边缩放命中测试，子内容按内圆角裁剪，窗口淡入淡出。设置下拉列表和通用下拉模板使用圆角描边。
+
 `TrayService` 维护系统托盘图标、菜单和启动通知。左键单击托盘图标会直接打开设置窗口；右键菜单保留暂停/恢复、翻译剪贴板、设置和退出，不再显示历史入口；启动时右下角通知支持点击打开设置窗口。通知点击后的设置窗会执行一次显式抬前流程：必要时恢复窗口、临时置顶、激活并聚焦，再恢复普通层级，避免被其他应用窗口盖住。托盘是用户无需打开主窗口即可控制应用的主要入口。
 
 ### Input
 
-`HotkeyService` 负责注册全局快捷键。`KeyboardHookService` 和 `MouseHookService` 负责低级输入监听，用于关闭被动 UI、捕捉 Esc、识别鼠标选择手势。`KeyboardHookService` 会缓存 Ctrl/Alt 的按下与释放状态及低级 hook 消息时间，供鼠标起手判定读取；`MouseHookService` 在鼠标左键按下时同时检查物理键状态与 hook 时间线，二者都确认修饰键已按下才跟踪手势，避免 hook 遗留状态让普通划词误触。普通拖选不会进入后续移动/释放阶段的补判。单独按下或松开 Ctrl/Alt 不再作为关闭被动 UI 的用户活动。启动阶段会等通知窗口显示后再注册触发器，避免低级 hook 在 UI 线程初始化繁忙时影响鼠标流畅度。Hook 内只记录键态并转发事件；关闭悬浮 UI 等 WPF 操作通过 Dispatcher 异步排队并合并重复请求，确保 `Ctrl+C` / `Ctrl+V` 能先交给目标应用处理。
+`HotkeyService` 负责注册全局快捷键。`KeyboardHookService` 和 `MouseHookService` 负责低级输入监听，用于关闭被动 UI、捕捉 Esc、识别鼠标选择手势。`KeyboardHookService` 会缓存 Alt 的按下与释放状态及低级 hook 消息时间，供鼠标起手判定读取；`MouseHookService` 在鼠标左键按下时同时检查物理键状态与 hook 时间线，二者都确认修饰键已按下才跟踪手势，避免 hook 遗留状态让普通划词误触。普通拖选不会进入后续移动/释放阶段的补判。单独按下或松开 Alt 不再作为关闭被动 UI 的用户活动。启动阶段会等通知窗口显示后再注册触发器，避免低级 hook 在 UI 线程初始化繁忙时影响鼠标流畅度。Hook 内只记录键态并转发事件；关闭悬浮 UI 等 WPF 操作通过 Dispatcher 异步排队并合并重复请求，确保 `Ctrl+C` / `Ctrl+V` 能先交给目标应用处理。
 
 ### Selection
 
@@ -202,7 +205,7 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 - `UiAutomationSelectionProvider` 通过 Windows UI Automation 读取当前选区，读取工作运行在后台线程，避免点击悬浮翻译按钮时卡住 WPF UI 线程。
 - `ClipboardSelectionProvider` 在显式触发时使用受控复制或读取剪贴板文本；受控复制通过私有探针和 `GetClipboardSequenceNumber` 验证本次复制确实写入新内容，最多等待 350ms，并始终尝试恢复原剪贴板。剪贴板操作运行在专用 STA 线程，不通过主 Dispatcher 执行 `Ctrl+C` 和剪贴板读写。
-- `ForegroundWindowService` 判断前台窗口、排除应用和敏感控件，并校验候选窗口在显式读取/复制前没有变化；敏感控件检查也延迟到用户明确触发翻译之后。
+- `ForegroundWindowService` 判断前台窗口、排除应用和敏感控件，并校验候选窗口在显式读取/复制前没有变化；敏感控件检查也延迟到用户明确触发翻译之后。UI Automation 对焦点控件的密码属性检查失败或无法取得焦点元素时按敏感上下文处理，避免失败开放。
 - `SelectionTextValidator` 根据语言、长度和设置校验文本。
 - `SelectionOrchestrator` 决定快捷键/按钮显式触发和托盘剪贴板翻译时的读取策略；被动鼠标阶段不再经过选区读取编排。
 
@@ -210,11 +213,11 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 悬浮层模块负责按钮、翻译卡片和位置计算。
 
-- `FloatingButtonWindow` 显示在按住 Ctrl/Alt 后开始拖选的轻量触发按钮。
+- `FloatingButtonWindow` 显示在按住 Alt 后开始拖选的轻量触发按钮。
 - `FloatingButtonWindow` 的浅色/深色图标内容同步自 `src/Hermes.Windows/Resources/Icons/FloatingButtonLight.svg` 和 `FloatingButtonDark.svg`，不再额外叠加实底边框；仓库根目录不再保留同名副本图标。按钮尺寸由 `UiSettings.FloatingButtonSize` 控制，五档分别映射命中区和图标层大小：超小 32/18、小 38/22、中 44/25、大 52/30、超大 60/36，点击热区会随图标尺寸一起缩放。
 - `FloatingButtonWindow` 支持手动高对比图标样式：`DarkBorderLightFill`（黑框白底图标）和 `LightBorderDarkFill`（白框黑底图标），并通过设置页外观项持久化，避免深色网页与浅色主题叠加时按钮不可辨。
-- `TranslationPopupWindow` 显示加载、流式译文、长耗时、成功、错误、复制、重试、固定和关闭状态；加载标题会显示实际运行通道（`Tencent` 或 OpenAI 模型名），并在流式 delta 与长耗时状态中继续保留该通道文案。成功完成且未固定时，鼠标点击浮窗外部会关闭卡片。翻译卡片同样保持无边框外观，并通过 `WM_NCHITTEST` 支持边缘和四角原生缩放；用户调整后的宽高会自动保存为下一张卡片默认尺寸。卡片正文滚动条使用与设置窗口一致的细轨道/圆角滑块样式，并通过 `Brush.ScrollThumb` / `Brush.ScrollThumbHover` 随浅色、深色主题切换颜色。
-- `TranslationPopupWindow` 的正文渲染统一由 `PopupMarkdownRenderer` 处理，翻译和解释（含流式 delta）共用同一条 Markdown 渲染链路，支持标题、列表、引用、代码块、行内代码、强调和链接文本，并对未闭合标记按普通文本降级显示，避免流式阶段卡死或错乱。
+- `TranslationPopupWindow` 显示加载、流式译文、长耗时、成功、错误、复制、重试、固定和关闭状态；加载标题会显示实际运行通道（所选服务），并在流式 delta 与长耗时状态中继续保留该通道文案。成功完成且未固定时，鼠标点击浮窗外部会关闭卡片。翻译卡片同样保持无边框外观，并通过 `WM_NCHITTEST` 支持边缘和四角原生缩放；用户调整后的宽高会自动保存为下一张卡片默认尺寸。卡片正文滚动条使用与设置窗口一致的细轨道/圆角滑块样式，并通过 `Brush.ScrollThumb` / `Brush.ScrollThumbHover` 随浅色、深色主题切换颜色。
+- `TranslationPopupWindow` 的正文渲染统一由 `PopupMarkdownRenderer` 处理，完整译文和流式 delta 共用同一条 Markdown 渲染链路，支持标题、列表、引用、代码块、行内代码、强调和链接文本，并对未闭合标记按普通文本降级显示，避免流式阶段卡死或错乱。
 - `TranslationPopupWindow` 顶部使用应用图标作为品牌标识；用户可以从卡片背景、正文和原文区域等非交互表面拖动卡片，按钮、开关、滚动条等交互控件不会触发拖拽。
 - `OverlayPositionService` 负责多屏幕边界内的位置约束。
 - `OverlayManager` 对外提供显示与关闭悬浮 UI 的统一入口，并区分普通被动 UI 关闭与已完成未固定浮窗的外部点击关闭。显示新悬浮按钮前会清理当前进程中残留的 `FloatingButtonWindow`，`TranslationCoordinator` 也会取消旧的被动划词候选评估，避免快速划词或旧异步评估完成后出现重复按钮。它会跟踪多张浮窗并把重试/关闭事件按浮窗实例回传，避免固定旧卡片影响当前请求。
@@ -223,23 +226,20 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 翻译模块封装多提供方翻译能力。
 
-- `TranslationPromptBuilder` 构造翻译/解释指令，并提供默认翻译 Prompt 与解释个性化偏好。
-- `TransmartTranslationService` 调用 Tencent Transmart `.../imt` 接口，作为默认翻译提供方。
-- `OpenAiTranslationService` 读取设置和密钥，发送 Responses API 请求。普通路径解析 `output_text` 或 `output` 内容；OpenAI 路径使用 `stream = true` 读取 SSE 事件，按 `response.output_text.delta` 逐段输出，并在完成时汇总最终译文。
-- `ProviderRoutingTranslationService` 根据设置路由到 Transmart 或 OpenAI；解释模式固定走 OpenAI，翻译模式由 `UseOpenAiForTranslation` 开关决定。
+- 网页翻译服务向固定主机提交英文并解析简体中文。生产 HttpClient 禁用 Cookie 和自动重定向，匿名请求与设置页测试共用同一实现。默认火山网页通道；NLLB 社区演示使用 NLLB-200 distilled 1.3B 的 int8 版本，仅供非商业使用，发送前由用户手动选择。对公开 GET 查询的隐私提示在选择该项时显示。
+- `ProviderRoutingTranslationService` 只向选中的服务发送文本；旧有下线通道迁移到当前默认服务。
 - `TranslationStreamEvent` 描述流式翻译的增量、完成和失败事件。
 - `TranslationCoordinator` 串联选区、流式翻译、历史和 UI，是翻译工作流协调层。它会在手势条件不满足时直接跳过被动鼠标候选流程，并对流式 delta 做轻量批处理后再刷新 UI；用户关闭翻译卡片时会取消对应请求，成功完成后再保存最终译文。固定卡片共存时，每张卡片的重试与状态更新按实例隔离。
 
-错误处理覆盖缺少 API Key、鉴权失败、余额或额度不足、限流、无效请求、网络错误、超时、取消和空响应。
+服务报错时，卡片中的“翻译设置”直接打开服务选择页。网络错误区分 DNS、安全连接、代理隧道和请求超时。错误处理覆盖匿名访问被拒、限流、无效请求、网络错误、超时、取消和空响应。
 
 ### Settings
 
-设置模块负责本地配置和密钥存储。
+设置模块保存本地偏好。
 
 - `SettingsService` 读写 `%LOCALAPPDATA%\KiRinXC\Hermes\settings.json`。
-- `DpapiSecretStorageService` 使用 Windows DPAPI 加密保存 API Key 到 `secrets.dat`。
 - `StartupRegistrationService` 管理开机启动注册。
-- `AppSettings` 定义 API、翻译、触发、UI、隐私和启动设置。默认 Provider 为 `Transmart`（`https://transmart.qq.com/api`，`normal`），翻译设置包含可编辑系统 Prompt 和“解释个性化偏好”。
+- `AppSettings` 保存服务选择和最大翻译字符数。旧文件中的密钥关联字段、邮箱和模型配置会被忽略，失效的提供方回退到火山网页翻译。
 
 ### History
 
@@ -251,11 +251,13 @@ ChatGPT 与 API 档案都以 DPAPI 保存各自的 `config.toml` 模板和完整
 
 ### UI/Themes
 
-主题模块维护浅色、深色、设计 token 和组件样式。运行时根据设置应用 `System`、`Light` 或 `Dark` 主题。深色主题主背景已调整为 `#0A0A0C`。设置窗口拥有独立浅色/深色调色板，ToggleSwitch 开启态使用蓝紫渐变，浅色模式的关闭态轨道和 Slider 未选轨道使用 Apple 风格中性灰，确保控件在白天模式下仍清晰可读。整体 UI 字重控制在 Regular/Medium，标题、按钮、页签和状态文字用 Medium 建立层级，避免大面积加粗造成粗糙感。
+设置导航从品牌区延伸到窗口底部，背景与右侧分组卡片共用 Settings.CardBrush，随主题同步切换。选中项用中性底色和陶土色短竖线标识，应用图标、保存操作共用陶土色系；底栏与正文使用同一壳体底色。
+
+浅色采用暖纸底色 #F6F3ED 和陶土色 #A33F2E，深色使用 #20221F 底色。Font.App 依次选用 Noto Sans SC、等线、微软雅黑 UI 和 Segoe UI。设置页、译文卡和托盘共用字体，代码保留等宽字形。翻译成功后，卡片顶部可切换完整原文与译文，二者使用独立滚动区。复制操作始终指向译文；重试会返回翻译视图。
 
 ### Tests
 
-`tests/Hermes.Tests` 是轻量控制台测试套件，覆盖设置、脱敏、选区校验、无正文选择候选、被动路径不读取 UI Automation/剪贴板、受控剪贴板新鲜度与目标窗口约束、Hook UI 工作异步转发、快捷键解析、鼠标 Ctrl/Alt 起手物理键与 hook 双重门控、启动触发器延迟注册、启动通知点击设置、设置窗口选项文案和值映射、设置/弹窗边缘缩放与尺寸持久化约束、外观页悬浮按钮五点尺寸选择器对齐与主题预览、外观页浮窗字号五点选择器、设置/弹窗滚动条主题样式、通知点击后的设置窗抬前逻辑、历史/诊断清理、OpenAI 与 Transmart 响应解析、加载态通道显示、悬浮按钮清晰度和去重约束、翻译卡片拖拽/外部点击关闭入口、多卡片事件隔离约束、弹窗 Markdown 渲染回归、UI 字重约束，以及 Apps 注册表、Codex TOML/auth 识别、配置递归合并、浏览器登录配置与 CLI 定位、登录取消/Job Object/事务恢复入口、进程来源分类、认证路由清理、rollout + 权威 SQLite 同步、Velopack 启动顺序与发行 feed 等逻辑。WPF 可视交互、真实浏览器 OAuth、强制终止恢复和跨版本自动更新仍需要真实发行包试用补充验证。
+`tests/Hermes.Tests` 是轻量控制台测试套件，覆盖设置迁移、脱敏、选区校验、无正文选择候选、被动路径不读取 UI Automation/剪贴板、受控剪贴板新鲜度与目标窗口约束、Hook UI 工作异步转发、快捷键解析、鼠标 Alt 起手物理键与 hook 双重门控、启动触发器延迟注册、启动通知点击设置、设置窗口选项文案和值映射、设置/弹窗边缘缩放与尺寸持久化约束、外观页悬浮按钮五点尺寸选择器对齐与主题预览、外观页浮窗字号五点选择器、设置/弹窗滚动条主题样式、通知点击后的设置窗抬前逻辑、历史/诊断清理、网页翻译响应解析、加载态通道显示、悬浮按钮清晰度和去重约束、翻译卡片拖拽/外部点击关闭入口、多卡片事件隔离约束、弹窗 Markdown 渲染回归、UI 字重约束，以及 Apps 注册表、Codex TOML/auth 识别、配置递归合并、浏览器登录配置与 CLI 定位、登录取消/Job Object/事务恢复入口、进程来源分类、认证路由清理、rollout + 权威 SQLite 同步、Velopack 启动顺序与发行 feed 等逻辑。WPF 可视交互、真实浏览器 OAuth、强制终止恢复和跨版本自动更新仍需要真实发行包试用补充验证。
 
 ## 打包策略
 
@@ -296,15 +298,15 @@ powershell -ExecutionPolicy Bypass -File scripts\Publish-Hermes.ps1
 对外 GitHub Release 从 v0.4.0 起采用 Velopack 1.2.0 生成核心 Setup、full/delta nupkg 与 win feed。仓库通过 `.config\dotnet-tools.json` 固定 `vpk` 版本；脚本仍先覆盖固定 self-contained manual-test 目录，再把 Velopack 的完整中间资产写入持久 feed 目录以便后续生成 delta。公开的 `Hermes-win-Setup.exe` 是一个原生轻量引导层：先把旧 `%LOCALAPPDATA%\Hermes\` 中明确列出的用户数据复制到独立目录，再解出并启动内嵌的 Velopack Setup；这可保护同版本覆盖安装时尚未来得及由新程序迁移的数据，正常安装交互保持不变。对外版本目录只包含该安装器、full/delta nupkg、`releases.win.json` 与 SHA256 清单。GitHub Release 以 Setup 作为唯一面向用户的安装入口，不发布 portable ZIP；nupkg 和 release feed 仅供应用内更新使用：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\Package-HermesRelease.ps1 -Version 0.4.1
+powershell -ExecutionPolicy Bypass -File scripts\Package-HermesRelease.ps1 -Version 0.4.2
 ```
 
 输出目录：
 
 ```text
-artifacts\release\v0.4.1\
+artifacts\release\v0.4.2\
 ├─ Hermes-win-Setup.exe
-├─ Hermes-0.4.1-full.nupkg
+├─ Hermes-0.4.2-full.nupkg
 ├─ releases.win.json
 └─ checksums.txt
 ```
@@ -359,7 +361,7 @@ Windows 卸载由 Velopack 删除完整程序目录，默认不触碰独立数�
 主要文件：
 
 - `settings.json`：普通设置。
-- `secrets.dat`：DPAPI 加密后的 API Key。
+- 历史版本可能留有加密的翻译密钥文件，当前翻译过程无需读取这些文件。
 - `app.log`：本地日志。
 - `history.json`：翻译历史，默认不保存。
 - `apps\codex-auth-switch-sync\profiles\*.profile`：当前 Windows 用户 DPAPI 加密的 Codex 完整认证档案。
@@ -374,6 +376,8 @@ Windows 卸载由 Velopack 删除完整程序目录，默认不触碰独立数�
 - Codex auth、OAuth token、API Key 和备份清单不写入普通设置或日志；DPAPI 档案只能由创建它的 Windows 用户解密，每台电脑需单独初始化。
 - 日志默认不记录完整原文和译文。
 - 支持排除应用和敏感应用。
+
+真实网络验收使用 `scripts\Test-Hermes.ps1 -LiveTranslation`，逐项遍历设置列表，通过生产路由发送两条公开英文，并检查关键中文语义及浮窗完成事件。
 
 ## 已知限制
 
@@ -391,6 +395,16 @@ Windows 卸载由 Velopack 删除完整程序目录，默认不触碰独立数�
 
 | 日期 | 变更 | 影响范围 |
 | --- | --- | --- |
+| 2026-12-09 | 修复托盘“翻译剪贴板”绕过敏感应用与密码控件检查的问题；敏感控件检查异常/焦点不可用时拒绝读取，并在检查后复核前台窗口句柄，防止窗口切换竞态。新增对应回归覆盖。 | Selection / Privacy / Tests |
+| 2026-12-03 | 设置窗默认高度由 600 调至 520 DIP，最小高度由 540 调至 460 DIP，并迁移旧版保存的高度。 | Shell / Settings / Tests |
+| 2026-12-03 | 左侧菜单背景改用右侧设置卡片的同一填充资源。 | Shell / UI |
+| 2026-12-03 | 将设置侧栏、底栏和应用列表的配色统一为中性表面及陶土色强调，并保留菜单文字对比和独立键盘焦点。 | Shell / Apps / UI |
+| 2026-12-03 | 移除 OpenAI 翻译、付费凭据配置及实测未通过的服务。仅展示经过匿名联网试译的网页通道；测试连接回显真实译文，新增可重复运行的生产路由联网验收。 | Translation / Settings / Shell / Tests |
+| 2026-12-03 | 调深设置侧栏底色，提高菜单图文和选中项对比度，底栏对齐右侧内容区。 | Shell / UI |
+| 2026-12-03 | 修复托盘通知、菜单及下拉列表贴边阴影被矩形窗口裁断的问题；译文卡随窗口缩放裁剪底栏和正文，设置窗入场缩放收敛到实际尺寸。增加透明角像素回归。 | Tray / Shell / Overlay / Themes / Tests |
+| 2026-12-03 | 划词改为先按住 Alt 再拖选，恢复用户原有黑白气泡和设置预览。翻译设置新增免费额度对照和百度、Azure 服务；译文卡可就地查看完整原文。 | Input / Selection / Overlay / Shell / Translation / Settings / Tests |
+| 2026-12-03 | 重做设置导航、“文”字划词按钮、译文卡和托盘，统一中文字体及明暗配色。移除 Alt 划词解释、解释偏好与请求模式。新增免 Key 的 MyMemory 翻译，保留腾讯和 OpenAI 配置，修正快速重试时新旧请求相互取消。 | Shell / Overlay / Tray / Input / Translation / Settings / Tests |
+| 2026-12-09 | 发布 v0.4.2：修复托盘剪贴板翻译绕过敏感应用/密码控件保护，并在 UI Automation 检查异常时按敏感上下文拒绝读取；更新安装包与应用内更新资产。 | Release / Selection / Privacy / Tests / Packaging / Documentation / Update |
 | 2026-08-31 | 发布 v0.4.1：提升程序集与打包默认版本，新增复制粘贴争用修复 Release Notes，并生成可供已安装 v0.4.0 通过 GitHub Releases feed 检测、下载和重启安装的 Velopack 更新资产。 | Release / Packaging / Documentation / Update |
 | 2026-08-31 | 修复正常复制粘贴可能受 Hermes 后台路径干扰的问题：被动划词阶段删除 UI Automation 正文预读、敏感控件查询和候选文本缓存，只记录手势/窗口/位置；选区与剪贴板正文仅在快捷键、点击悬浮按钮或托盘翻译剪贴板后读取。键鼠低级 Hook 触发的 WPF 关闭工作改为 Dispatcher 异步合并，避免在 `Ctrl+C` / `Ctrl+V` 输入链路中同步执行 UI 操作。 | Input / Selection / Translation / Overlay / Privacy / Tests / 文档维护 |
 | 2026-08-15 | 保留 v0.4.0 一键安装，不再引入自定义安装目录：将用户数据从 Velopack 程序目录迁移到 `%LOCALAPPDATA%\KiRinXC\Hermes\`，正常卸载只删除程序；常规页新增程序/数据路径、打开目录和经二次确认的“删除数据并退出”；公开 Setup 增加原生数据保护引导层，在同版本覆盖旧目录前复制设置、密钥、历史及 Codex 档案，首实例再完成迁移清理。 | Infrastructure / Settings / Shell / Uninstall / Migration / Setup / UI / Tests / Documentation |
